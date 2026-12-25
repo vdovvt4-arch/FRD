@@ -22,8 +22,8 @@ using System.Windows.Threading;
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt32-hub)")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,7 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.4.1";
+        public const string AppVersion = "1.4.2";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;
@@ -64,6 +64,9 @@ namespace FrdApp
         private Border _runtimePill;
         private TextBlock _runtimePillText;
         private System.Windows.Shapes.Ellipse _runtimePillDot;
+        private Border _updatePill;
+        private TextBlock _updatePillText;
+        private System.Windows.Shapes.Ellipse _updatePillDot;
         private TextBlock _footerStatus;
         private System.Windows.Shapes.Ellipse _engineDot;
         private TextBlock _engineText;
@@ -247,6 +250,7 @@ namespace FrdApp
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
             Border logo = new Border
@@ -267,7 +271,20 @@ namespace FrdApp
             Grid.SetColumn(_pageTitle, 1);
             tg.Children.Add(_pageTitle);
 
-            _runtimePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 14, 0), BorderThickness = new Thickness(1) };
+            _updatePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0), BorderThickness = new Thickness(1) };
+            StackPanel updSp = new StackPanel { Orientation = Orientation.Horizontal };
+            _updatePillDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _updatePillText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            updSp.Children.Add(_updatePillDot);
+            updSp.Children.Add(_updatePillText);
+            _updatePill.Child = updSp;
+            _updatePill.Cursor = Cursors.Hand;
+            _updatePill.MouseLeftButtonUp += delegate { SelectTab(8); };
+            WindowChrome.SetIsHitTestVisibleInChrome(_updatePill, true);
+            Grid.SetColumn(_updatePill, 2);
+            tg.Children.Add(_updatePill);
+
+            _runtimePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 14, 0), BorderThickness = new Thickness(1) };
             StackPanel pillSp = new StackPanel { Orientation = Orientation.Horizontal };
             _runtimePillDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             _runtimePillText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -277,7 +294,7 @@ namespace FrdApp
             _runtimePill.Cursor = Cursors.Hand;
             _runtimePill.MouseLeftButtonUp += delegate { SelectTab(4); };
             WindowChrome.SetIsHitTestVisibleInChrome(_runtimePill, true);
-            Grid.SetColumn(_runtimePill, 2);
+            Grid.SetColumn(_runtimePill, 3);
             tg.Children.Add(_runtimePill);
 
             StackPanel winBtns = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
@@ -295,7 +312,7 @@ namespace FrdApp
                 WindowChrome.SetIsHitTestVisibleInChrome(b, true);
                 winBtns.Children.Add(b);
             }
-            Grid.SetColumn(winBtns, 3);
+            Grid.SetColumn(winBtns, 4);
             tg.Children.Add(winBtns);
 
             titleBar.Child = tg;
@@ -376,6 +393,7 @@ namespace FrdApp
 
             SelectTab(0);
             SetRuntimePill(null);
+            SetUpdatePill(null, null);
         }
 
         private void AddNavPage(StackPanel navStack, Grid pagesHost, string glyph, string title, UIElement page)
@@ -865,13 +883,16 @@ namespace FrdApp
             StackPanel sUpd = new StackPanel();
             sUpd.Children.Add(CreateSectionTitle("\uE895", "التحديثات التلقائية المحمية (Cloudflare)", "يتحقق FRD من التوقيع الرقمي RSA-3072 وبصمة SHA-256 وحجم كل ملف قبل التثبيت مع رجوع تلقائي عند الفشل."));
             _txtUpdateServer = CreateTextBox();
+            _txtUpdateServer.Height = 44;
+            _txtUpdateServer.Padding = new Thickness(12, 0, 12, 0);
             _txtUpdateServer.Text = FrdUpdater.ResolveServerUrl(_cfg);
+            _txtUpdateServer.Margin = new Thickness(0, 2, 0, 0);
             _txtUpdateServer.TextChanged += delegate
             {
                 if (_cfg != null && !_loading)
                     _cfg.UpdateServerUrl = (_txtUpdateServer.Text ?? "").Trim();
             };
-            sUpd.Children.Add(CreateFieldRow("رابط سيرفر التحديثات (HTTPS)", "مثال: https://frd-update-server.<account>.workers.dev", _txtUpdateServer));
+            sUpd.Children.Add(CreateStackedField("رابط سيرفر التحديثات (HTTPS)", "Cloudflare Workers — يتصل تلقائياً عند فتح التطبيق", _txtUpdateServer));
             _lblUpdateStatus = CreateParagraph("الإصدار الحالي: " + AppVersion + " — اضغط فحص التحديثات للتحقق من السيرفر.");
             sUpd.Children.Add(_lblUpdateStatus);
             _lblUpdateNotes = new TextBlock { FontSize = 12, Foreground = TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
@@ -933,6 +954,80 @@ namespace FrdApp
             return sv;
         }
 
+        public void SetUpdatePill(bool? available, string label)
+        {
+            if (_updatePill == null) return;
+            if (available == null)
+            {
+                _updatePill.Background = Tint(TextMuted, 0.10);
+                _updatePill.BorderBrush = Tint(TextMuted, 0.30);
+                _updatePillDot.Fill = TextMuted;
+                _updatePillText.Foreground = TextMuted;
+                _updatePillText.Text = string.IsNullOrEmpty(label) ? "جاري فحص التحديثات" : label;
+                return;
+            }
+            SolidColorBrush col = available.Value ? AccentBright : OkGreen;
+            _updatePill.Background = Tint(col, available.Value ? 0.18 : 0.12);
+            _updatePill.BorderBrush = Tint(col, available.Value ? 0.65 : 0.45);
+            _updatePillDot.Fill = col;
+            _updatePillText.Foreground = available.Value ? B("#BAE6FD") : B("#86EFAC");
+            _updatePillText.Text = label;
+        }
+
+        public void CheckUpdatesSilently()
+        {
+            string url = FrdUpdater.ResolveServerUrl(_cfg);
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                SetUpdatePill(null, "التحديثات غير مضبوطة");
+                return;
+            }
+            SetUpdatePill(null, "فحص التحديثات...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateCheckResult r = FrdUpdater.CheckForUpdates(url, AppVersion);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (!r.Ok)
+                    {
+                        SetUpdatePill(null, r.SignatureValid ? "السيرفر غير متصل" : "توقيع غير صالح");
+                        if (_lblUpdateStatus != null)
+                        {
+                            _lblUpdateStatus.Foreground = r.SignatureValid ? WarnAmber : DangerRed;
+                            _lblUpdateStatus.Text = r.Error;
+                        }
+                        return;
+                    }
+                    if (r.UpdateAvailable)
+                    {
+                        _pendingUpdate = r.Manifest;
+                        if (_btnInstallUpdate != null) _btnInstallUpdate.IsEnabled = true;
+                        SetUpdatePill(true, "تحديث جديد v" + r.Manifest.version);
+                        if (_lblUpdateStatus != null)
+                        {
+                            _lblUpdateStatus.Foreground = OkGreen;
+                            _lblUpdateStatus.Text = "يتوفر تحديث جديد موثق بتوقيع RSA-3072: الإصدار " + r.Manifest.version + " (الحالي " + AppVersion + ").";
+                        }
+                        if (_lblUpdateNotes != null && !string.IsNullOrWhiteSpace(r.Manifest.notes))
+                        {
+                            _lblUpdateNotes.Text = "ملاحظات الإصدار: " + r.Manifest.notes;
+                            _lblUpdateNotes.Visibility = Visibility.Visible;
+                        }
+                        SetStatus("يتوفر تحديث جديد موثق: v" + r.Manifest.version + " — افتح صفحة التحديثات للتثبيت.");
+                    }
+                    else
+                    {
+                        SetUpdatePill(false, "محدّث v" + AppVersion);
+                        if (_lblUpdateStatus != null)
+                        {
+                            _lblUpdateStatus.Foreground = OkGreen;
+                            _lblUpdateStatus.Text = "أنت تستخدم أحدث إصدار (" + AppVersion + ") — تم التحقق من التوقيع الرقمي بنجاح.";
+                        }
+                    }
+                }));
+            });
+        }
+
         private void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
         {
             string url = (_txtUpdateServer.Text ?? "").Trim();
@@ -943,6 +1038,7 @@ namespace FrdApp
             _lblUpdateNotes.Visibility = Visibility.Collapsed;
             _lblUpdateStatus.Foreground = TextMuted;
             _lblUpdateStatus.Text = "جاري فحص السيرفر والتحقق من التوقيع الرقمي...";
+            SetUpdatePill(null, "فحص التحديثات...");
             SetStatus("جاري فحص التحديثات...");
 
             ThreadPool.QueueUserWorkItem(delegate
@@ -954,6 +1050,7 @@ namespace FrdApp
                     {
                         _lblUpdateStatus.Foreground = r.SignatureValid ? WarnAmber : DangerRed;
                         _lblUpdateStatus.Text = r.Error;
+                        SetUpdatePill(null, r.SignatureValid ? "تعذّر الاتصال" : "توقيع غير صالح");
                         SetStatus("تعذّر إكمال فحص التحديثات.");
                         return;
                     }
@@ -963,6 +1060,7 @@ namespace FrdApp
                         _btnInstallUpdate.IsEnabled = true;
                         _lblUpdateStatus.Foreground = OkGreen;
                         _lblUpdateStatus.Text = "يتوفر تحديث جديد موثق بتوقيع RSA-3072: الإصدار " + r.Manifest.version + " (الحالي " + AppVersion + ").";
+                        SetUpdatePill(true, "تحديث جديد v" + r.Manifest.version);
                         if (!string.IsNullOrWhiteSpace(r.Manifest.notes))
                         {
                             _lblUpdateNotes.Text = "ملاحظات الإصدار: " + r.Manifest.notes;
@@ -974,6 +1072,7 @@ namespace FrdApp
                     {
                         _lblUpdateStatus.Foreground = OkGreen;
                         _lblUpdateStatus.Text = "أنت تستخدم أحدث إصدار (" + AppVersion + ") — التوقيع الرقمي للسيرفر سليم.";
+                        SetUpdatePill(false, "محدّث v" + AppVersion);
                         SetStatus("التطبيق محدّث لأحدث إصدار.");
                     }
                 }));
@@ -2016,8 +2115,12 @@ namespace FrdApp
             DrawingVisual dv = new DrawingVisual();
             using (DrawingContext dc = dv.RenderOpen())
             {
+                if (FlowDirection == FlowDirection.RightToLeft)
+                    dc.PushTransform(new ScaleTransform(-1, 1, w / 2.0, h / 2.0));
                 VisualBrush vb = new VisualBrush(_outer);
                 dc.DrawRectangle(vb, null, new Rect(0, 0, w, h));
+                if (FlowDirection == FlowDirection.RightToLeft)
+                    dc.Pop();
             }
             rtb.Render(dv);
             PngBitmapEncoder enc = new PngBitmapEncoder();
@@ -2087,7 +2190,7 @@ namespace FrdApp
                     e.Handled = true;
                 };
                 FrdMainWindow main = new FrdMainWindow();
-                main.Loaded += delegate { main.RefreshRuntimeStatus(true); };
+                main.Loaded += delegate { main.RefreshRuntimeStatus(true); main.CheckUpdatesSilently(); };
                 app.Run(main);
                 return 0;
             }

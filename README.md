@@ -1,85 +1,69 @@
+<div align="center">
+
+<img src="docs/assets/icon.png" alt="FRD Engine" width="92" />
+
 # FRD Engine
 
+**واجهة تحكم وأداء عربية أصلية مبنية على محرك VODKA 0.9.0 مع تحديثات موقّعة رقمياً عبر Cloudflare**
+
+[![Version](https://img.shields.io/badge/version-1.4.2-0EA5E9?style=for-the-badge)](https://frd-update-server.orde-eter-ot.workers.dev)
+[![Core](https://img.shields.io/badge/core-VODKA%200.9.0-6366F1?style=for-the-badge)](https://github.com/vdovvt32-hub/FRD)
+[![Security](https://img.shields.io/badge/updates-RSA--3072%20%2B%20SHA--256-22C55E?style=for-the-badge)](#الأمان-وحماية-التحديثات)
+[![License](https://img.shields.io/badge/license-GPL--3.0-94A3B8?style=for-the-badge)](LICENSE)
+
+[**🌐 الموقع الرسمي الحيّ**](https://frd-update-server.orde-eter-ot.workers.dev) · [**⬇ تحميل أحدث إصدار**](https://frd-update-server.orde-eter-ot.workers.dev/v1/download/v1.4.2/FRD.exe) · [**🔐 بيان التحديث الموقّع**](https://frd-update-server.orde-eter-ot.workers.dev/v1/manifest.json)
+
 > **Copyright © 2026 Forde_Reter ([vdovvt32-hub](https://github.com/vdovvt32-hub))**
-> — واجهة التحكم وإدارة الأداء والتحديثات المحمية لمحرك **FRD**.
->
-> المحرك الأساسي داخل `SDK/` مبني على مشروع **VODKA** (المشتق من `larp`) المرخّص تحت **GPL-3.0-or-later**.
-> راجع ملفَي [`LICENSE`](LICENSE) و[`NOTICE`](NOTICE) للتفاصيل الكاملة عن حقوق الملكية والتراخيص.
+
+</div>
+
+---
+
+## لقطات من التطبيق
+
+| الرئيسية واللعب | الرسوميات والأداء (VODKA 0.9.0) | التحديثات وحول FRD |
+| :---: | :---: | :---: |
+| ![الرئيسية](docs/assets/home.png) | ![الرسوميات](docs/assets/graphics.png) | ![التحديثات](docs/assets/updates.png) |
 
 ---
 
 ## المزايا الرئيسية
 
-- **واجهة عربية أصلية (`FRD.exe`)** مبنية بـ C# / WPF بدون أي متطلبات إضافية (تُبنى مباشرةً عبر .NET Framework `csc.exe`).
-- **بروفايلات أداء جاهزة** (`Smooth 120 FPS`, `Silent Cool 120 FPS`, `Peak 160Hz`) داخل `Profiles/`.
-- **التحكم الكامل بـ DLSS 4 / Frame Generation / Reflex 2** وتبديل دقة `DLDSR` تلقائياً.
-- **فحص وتوثيق مكتبات التشغيل** (`D3D12 Agility SDK`, `DLSS`, `Streamline`, `Reflex 2`) عبر بصمة `SHA-256` من مصادرها الرسمية.
-- **استوديو الهندسة العكسية (`RE Studio`)** لفحص ملفات PE64، إنتروبيا الأقسام، دوال `.pdata`، وحاويات المظللات.
-- **نظام تحديثات محمي عبر Cloudflare Workers + R2** داخل [`update-server/`](update-server/):
-  - **HTTPS / TLS 1.2+** إلزامي.
-  - **توقيع رقمي `RSA-SHA256`** لملف التحديثات — يرفض `FRD.exe` أي تحديث غير موقّع بالمفتاح الخاص للمالك.
-  - **تحقق إجباري من `SHA-256` وحجم الملف** قبل الاستبدال.
-  - **نسخة احتياطية ورجوع تلقائي (Rollback)** إذا فشل استبدال الملف.
-  - **حماية نقاط الإدارة على السيرفر** باستخدام `ADMIN_TOKEN` (مقارنة ثابتة الزمن `timingSafeEqual` عبر Web Crypto).
+| القسم | الوصف |
+| :--- | :--- |
+| **محرك VODKA 0.9.0** | تنظيم الإطارات السلس (`LARP_FRAME_PACING`), مؤقت إطارات عالي الدقة (`LARP_FRAME_WAITABLE_TIMER`), إصلاح المطر والسماء (`LARP_RAIN_FIX`), وتحديث 33 مظللاً. |
+| **فحص تحديثات حيّ داخل الواجهة** | شارة تحديثات تفاعلية في الشريط العلوي تفحص سيرفر Cloudflare تلقائياً عند فتح التطبيق، مع زر تثبيت آمن بضغطة واحدة. |
+| **أداء و DLSS 4** | تحكم كامل بـ DLSS 4 / Frame Generation (2x–4x) / Reflex 2 / DLDSR مع 3 بروفايلات جاهزة في `Profiles/`. |
+| **توثيق مكتبات التشغيل** | فحص وتحميل تلقائي لمكتبات `D3D12 Agility SDK` و`DLSS` و`Streamline` و`Reflex 2` مع تحقق `SHA-256`. |
+| **استوديو الهندسة العكسية** | فحص ملفات `PE64`، حساب إنتروبيا الأقسام، دوال `.pdata`، وحاويات المظللات. |
 
 ---
 
-## هيكل المشروع
+## الأمان وحماية التحديثات
 
-| المسار | الوصف |
-|---|---|
-| `SDK/frd-desktop-app/` | الكود المصدري لواجهة `FRD.exe` ونظام التحديثات الموقّع (`FrdUpdater.cs`) |
-| `update-server/` | سيرفر التحديثات على **Cloudflare Workers + R2** |
-| `scripts/build-frd.ps1` | سكربت بناء `FRD.exe` على ويندوز باستخدام `csc.exe` |
-| `scripts/generate-update-keys.ps1` | توليد زوج مفاتيح التوقيع `RSA-3072` (خارج المستودع!) |
-| `scripts/sign-release.ps1` | توقيع إصدار جديد وإنتاج `manifest.json` لرفعه إلى Cloudflare |
-| `Profiles/` | قوالب بروفايلات الأداء (`JSON`) |
-| `larp-hle/` | تعديلات/ملفات مساعدة لمحرك التوافق |
-| `دليل مشروع FRD.md` | الدليل العربي التفصيلي لتشغيل التطبيق |
-| `NOTICE` | إشعار حقوق الملكية (**Forde_Reter**) وتراخيص الطرف الثالث |
-| `LICENSE` | رخصة GNU GPL v3.0 |
-
-> **ملاحظة أمنية وقانونية:** لا يحتوي هذا المستودع على أي ملفات ألعاب، أو مفاتيح توقيع خاصة، أو مكتبات NVIDIA/Microsoft الثنائية (`*.dll` / `*.exe`). تُحفظ الملفات الثنائية في **GitHub Releases** أو **Cloudflare R2** وتُحمّل وتُوثّق تلقائياً عبر بصمة `SHA-256`.
+- **HTTPS / TLS 1.2+ إلزامي** مع `HSTS` وترويسات حماية (`CSP`, `nosniff`, `DENY`).
+- **توقيع رقمي `RSA-3072` (`SHA-256`)** مدمج داخل [`FrdUpdater.cs`](SDK/frd-desktop-app/FrdUpdater.cs) — يرفض `FRD.exe` أي تحديث غير موقّع بالمفتاح الخاص للمالك.
+- **تحقق `SHA-256` وحجم الملف** قبل الاستبدال وبعده، مع نسخة احتياطية ورجوع تلقائي (**Rollback**) عند أي خطأ.
+- **نقطة الإدارة على Cloudflare** محمية بـ `ADMIN_TOKEN` بمقارنة ثابتة الزمن (`timingSafeEqual`)، ومفاتيح التوقيع الخاصة **لا تُرفع أبداً** إلى GitHub.
 
 ---
 
-## بناء `FRD.exe`
+## البناء والتشغيل المحلي
 
 ```powershell
+# بناء FRD.exe باستخدام مترجم .NET Framework المدمج في ويندوز
 powershell -ExecutionPolicy Bypass -File .\scripts\build-frd.ps1
-```
 
-ينتج الملف التنفيذي في جذر المجلد (`FRD.exe`)، ويمكن التحقق منه عبر:
-
-```powershell
+# فحص ذاتي للتطبيق والمكتبات
 .\FRD.exe --selftest
 ```
 
----
-
-## تشغيل سيرفر التحديثات (Cloudflare Workers + R2)
-
-راجع الدليل الكامل داخل [`update-server/README.md`](update-server/README.md).
-
-ملخص سريع:
-1. أنشئ زوج مفاتيح التوقيع خارج مجلد المشروع (لا ترفع المفتاح الخاص أبداً إلى GitHub):
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\generate-update-keys.ps1
-   ```
-2. أنشئ R2 bucket باسم `frd-updates` وانشر الـ Worker:
-   ```powershell
-   cd update-server
-   npm install
-   npx wrangler r2 bucket create frd-updates
-   npx wrangler secret put ADMIN_TOKEN
-   npx wrangler deploy
-   ```
-3. وقّع الإصدار وارفعه للسيرفر عبر `scripts/sign-release.ps1`.
-4. حدّث `UpdateServerUrl` في `Engine\frd-config.json` (أو القيمة الافتراضية في `FrdUpdater.cs`) برابط الـ Worker الخاص بك.
+لنشر تحديث جديد موقّع على سيرفر Cloudflare، راجع [`update-server/README.md`](update-server/README.md).
 
 ---
 
-## الحقوق والتواصل
+## حقوق الملكية والتراخيص
 
-- **المالك / المطوّر:** Forde_Reter — [@vdovvt32-hub](https://github.com/vdovvt32-hub)
-- **الحقوق:** © 2026 Forde_Reter. تعديلات وإضافات FRD محفوظة لصاحبها تحت شروط الترخيص المذكورة في [`LICENSE`](LICENSE) و[`NOTICE`](NOTICE).
+- **تطويرات وإضافات FRD Engine:** Copyright © 2026 **Forde_Reter** ([vdovvt32-hub](https://github.com/vdovvt32-hub)).
+- **المحرك الأساسي (`SDK/`):** مبني على مشروع **VODKA 0.9.0** (المشتق من `larp`) المرخّص بموجب **GPL-3.0-or-later**. راجع [`LICENSE`](LICENSE) و[`NOTICE`](NOTICE).
+- **ملاحظة قانونية:** لا يحتوي هذا المستودع على أي ملفات ألعاب أو مفاتيح خاصة أو مكتبات NVIDIA/Microsoft الثنائية.
