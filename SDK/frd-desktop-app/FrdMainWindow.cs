@@ -22,8 +22,8 @@ using System.Windows.Threading;
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt4-arch)")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,7 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.3.0";
+        public const string AppVersion = "1.3.1";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;

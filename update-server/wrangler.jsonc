@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-25",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
   "observability": {
     "enabled": true,
     "logs": {
@@ -15,15 +17,16 @@
       "head_sampling_rate": 0.1
     }
   },
-  "r2_buckets": [
+  "kv_namespaces": [
     {
-      "binding": "UPDATES_BUCKET",
-      "bucket_name": "frd-updates"
+      "binding": "UPDATES_KV",
+      "id": "5dd8dc7d05b846e98251ab5399a69d15"
     }
   ],
   "vars": {
     "APP_NAME": "FRD Engine",
     "OWNER_NAME": "Forde_Reter",
-    "ALLOWED_REPO": "https://github.com/vdovvt4-arch/FRD"
+    "ALLOWED_REPO": "https://github.com/vdovvt4-arch/FRD",
+    "ALLOWED_REPO_SLUG": "vdovvt4-arch/FRD"
   }
 }

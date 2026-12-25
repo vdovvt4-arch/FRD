@@ -53,8 +53,8 @@ namespace FrdApp
 
     public static class FrdUpdater
     {
-        // Default Cloudflare Workers URL (update after deploying update-server/)
-        public const string DefaultServerUrl = "";
+        // Default Cloudflare Workers URL (live production endpoint)
+        public const string DefaultServerUrl = "https://frd-update-server.orde-eter-ot.workers.dev";
 
         // Embedded RSA-3072 PUBLIC KEY ONLY (private key is stored outside the repo)
         private const string TrustedKeyId = "frd-rsa-2026-01";

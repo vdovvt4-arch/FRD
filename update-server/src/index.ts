@@ -1,19 +1,18 @@
 /**
- * FRD Engine — Secured Signed Update Server (Cloudflare Workers + R2)
+ * FRD Engine — Secured Signed Update Server (Cloudflare Workers + KV)
  * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt4-arch)
  *
  * Endpoints:
- *   GET  /health                         -> Service status
- *   GET  /v1/manifest.json               -> Latest signed update manifest (alias: /latest.json)
- *   GET  /v1/download/:filename          -> Stream verified release binary from R2
- *   PUT  /v1/admin/releases/:filename    -> Upload release binary (Bearer ADMIN_TOKEN + X-FRD-SHA256)
- *   PUT  /v1/admin/manifest              -> Publish signed manifest JSON (Bearer ADMIN_TOKEN)
+ *   GET  /health                          -> Service status & ownership info
+ *   GET  /v1/manifest.json                -> Latest RSA-3072 signed manifest (alias: /latest.json)
+ *   GET  /v1/download/:tag/:filename      -> Secure streaming proxy to GitHub Releases asset
+ *   PUT  /v1/admin/manifest               -> Publish signed manifest JSON (Bearer ADMIN_TOKEN)
  *
  * Security guarantees:
- *   - HTTPS-only enforcement (HSTS + TLS redirect/reject)
- *   - Constant-time secret verification (SHA-256 + crypto.subtle.timingSafeEqual)
- *   - Strict filename allowlist (prevents path traversal)
- *   - Direct R2 streaming (no unbounded memory buffering)
+ *   - HTTPS-only enforcement + HSTS & strict security headers
+ *   - Constant-time admin token verification (SHA-256 + crypto.subtle.timingSafeEqual)
+ *   - Strict tag/filename allowlists (prevents path traversal & SSRF)
+ *   - Direct body streaming (bounded memory usage)
  *   - Structured JSON logging with zero secret leakage
  */
 
@@ -41,8 +40,9 @@ interface SignedManifest {
 }
 
 const MANIFEST_KEY = "manifests/latest.json";
-const RELEASES_PREFIX = "releases/";
+const SAFE_TAG_RE = /^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;
 const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]{1,100}$/;
+const ALLOWED_DOWNLOAD_FILES = new Set(["FRD.exe", "FRD-Core.exe", "SHA256SUMS.txt"]);
 const SHA256_HEX_RE = /^[0-9A-Fa-f]{64}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -95,7 +95,7 @@ async function verifyAdminBearer(request: Request, env: WorkerEnv): Promise<bool
   if (!provided) {
     return false;
   }
-  // Hash both values to fixed 32-byte digests before timingSafeEqual to avoid length leaks
+  // Hash both to fixed 32-byte digests before timingSafeEqual to avoid length leaks
   const encoder = new TextEncoder();
   const [providedDigest, expectedDigest] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(provided)),
@@ -104,16 +104,23 @@ async function verifyAdminBearer(request: Request, env: WorkerEnv): Promise<bool
   return crypto.subtle.timingSafeEqual(providedDigest, expectedDigest);
 }
 
-function isValidHttpsUrl(raw: string): boolean {
+function isAllowedHttpsUrl(raw: string, workerHost: string, repoSlug: string): boolean {
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === "https:";
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname === workerHost && parsed.pathname.startsWith("/v1/download/")) return true;
+    if (parsed.hostname === "github.com" && parsed.pathname.startsWith(`/${repoSlug}/releases/download/`)) return true;
+    return false;
   } catch {
     return false;
   }
 }
 
-function validateManifest(obj: unknown): { ok: true; value: SignedManifest } | { ok: false; error: string } {
+function validateManifest(
+  obj: unknown,
+  workerHost: string,
+  repoSlug: string
+): { ok: true; value: SignedManifest } | { ok: false; error: string } {
   if (!obj || typeof obj !== "object") {
     return { ok: false, error: "Manifest must be a JSON object." };
   }
@@ -151,100 +158,70 @@ function validateManifest(obj: unknown): { ok: true; value: SignedManifest } | {
     if (typeof f.size !== "number" || !Number.isInteger(f.size) || f.size <= 0) {
       return { ok: false, error: "Invalid file size." };
     }
-    if (typeof f.url !== "string" || !isValidHttpsUrl(f.url)) {
-      return { ok: false, error: "Download URL must use HTTPS." };
+    if (typeof f.url !== "string" || !isAllowedHttpsUrl(f.url, workerHost, repoSlug)) {
+      return { ok: false, error: "Download URL must use HTTPS and point to this Worker or allowed GitHub repo." };
     }
   }
   return { ok: true, value: m as SignedManifest };
 }
 
-function isSafeFilename(name: string): boolean {
-  return SAFE_FILENAME_RE.test(name) && !name.includes("..");
-}
-
 async function handleGetManifest(request: Request, env: WorkerEnv): Promise<Response> {
-  const obj = await env.UPDATES_BUCKET.get(MANIFEST_KEY);
-  if (!obj) {
+  const raw = await env.UPDATES_KV.get(MANIFEST_KEY, "text");
+  if (!raw) {
     return jsonResponse({ error: "No update manifest published yet." }, 404, {
       "Cache-Control": "no-store",
     });
   }
 
-  const ifNoneMatch = request.headers.get("If-None-Match");
-  if (ifNoneMatch && obj.httpEtag && ifNoneMatch === obj.httpEtag) {
+  const digestBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  const etag = '"' + Array.from(new Uint8Array(digestBuf)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("") + '"';
+
+  if (request.headers.get("If-None-Match") === etag) {
     return new Response(null, {
       status: 304,
       headers: withSecurityHeaders({
-        ETag: obj.httpEtag,
+        ETag: etag,
         "Cache-Control": "public, max-age=60, s-maxage=60",
       }),
     });
   }
 
-  const headers = withSecurityHeaders({
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "public, max-age=60, s-maxage=60",
+  return new Response(raw, {
+    status: 200,
+    headers: withSecurityHeaders({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+      ETag: etag,
+    }),
   });
-  if (obj.httpEtag) headers.set("ETag", obj.httpEtag);
-  return new Response(obj.body, { status: 200, headers });
 }
 
-async function handleDownload(filename: string, env: WorkerEnv): Promise<Response> {
-  if (!isSafeFilename(filename)) {
-    return jsonResponse({ error: "Invalid filename." }, 400);
+async function handleDownload(tag: string, filename: string, env: WorkerEnv): Promise<Response> {
+  if (!SAFE_TAG_RE.test(tag) || !ALLOWED_DOWNLOAD_FILES.has(filename)) {
+    return jsonResponse({ error: "Invalid tag or filename." }, 400);
   }
-  const obj = await env.UPDATES_BUCKET.get(RELEASES_PREFIX + filename);
-  if (!obj) {
-    return jsonResponse({ error: "Release file not found." }, 404);
+  const upstreamUrl = `https://github.com/${env.ALLOWED_REPO_SLUG}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(filename)}`;
+  const upstream = await fetch(upstreamUrl, {
+    headers: { "User-Agent": "FRD-Update-Server/1.0" },
+    redirect: "follow",
+  });
+  if (!upstream.ok || !upstream.body) {
+    logEvent("warn", "release_fetch_failed", { tag, filename, status: upstream.status });
+    return jsonResponse({ error: "Release asset not found." }, upstream.status === 404 ? 404 : 502);
   }
 
   const headers = withSecurityHeaders({
-    "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+    "Content-Type": filename.endsWith(".txt") ? "text/plain; charset=utf-8" : "application/octet-stream",
     "Content-Disposition": `attachment; filename="${filename}"`,
     "Cache-Control": "public, max-age=3600, immutable",
-    "Content-Length": String(obj.size),
   });
-  if (obj.httpEtag) headers.set("ETag", obj.httpEtag);
-  const sha = obj.customMetadata?.sha256;
-  if (sha) headers.set("X-FRD-SHA256", sha);
+  const contentLength = upstream.headers.get("Content-Length");
+  if (contentLength) headers.set("Content-Length", contentLength);
 
-  return new Response(obj.body, { status: 200, headers });
+  return new Response(upstream.body, { status: 200, headers });
 }
 
-async function handleAdminUploadRelease(request: Request, env: WorkerEnv, filename: string): Promise<Response> {
-  if (!isSafeFilename(filename)) {
-    return jsonResponse({ error: "Invalid filename." }, 400);
-  }
-  const sha256 = (request.headers.get("X-FRD-SHA256") ?? "").trim().toUpperCase();
-  if (!SHA256_HEX_RE.test(sha256)) {
-    return jsonResponse({ error: "Missing or invalid X-FRD-SHA256 header." }, 400);
-  }
-  if (!request.body) {
-    return jsonResponse({ error: "Empty request body." }, 400);
-  }
-
-  const key = RELEASES_PREFIX + filename;
-  const stored = await env.UPDATES_BUCKET.put(key, request.body, {
-    httpMetadata: {
-      contentType: "application/octet-stream",
-    },
-    customMetadata: {
-      sha256,
-      uploadedAt: new Date().toISOString(),
-    },
-  });
-
-  logEvent("info", "release_uploaded", { filename, size: stored.size, sha256 });
-  return jsonResponse({
-    ok: true,
-    filename,
-    size: stored.size,
-    sha256,
-    etag: stored.httpEtag,
-  });
-}
-
-async function handleAdminPutManifest(request: Request, env: WorkerEnv): Promise<Response> {
+async function handleAdminPutManifest(request: Request, env: WorkerEnv, workerHost: string): Promise<Response> {
   const lenHeader = request.headers.get("Content-Length");
   if (lenHeader && Number(lenHeader) > MAX_MANIFEST_BYTES) {
     return jsonResponse({ error: "Manifest payload too large." }, 413);
@@ -262,20 +239,13 @@ async function handleAdminPutManifest(request: Request, env: WorkerEnv): Promise
     return jsonResponse({ error: "Invalid JSON body." }, 400);
   }
 
-  const check = validateManifest(parsed);
+  const check = validateManifest(parsed, workerHost, env.ALLOWED_REPO_SLUG);
   if (!check.ok) {
     return jsonResponse({ error: check.error }, 400);
   }
 
   const normalized = JSON.stringify(check.value, null, 2);
-  await env.UPDATES_BUCKET.put(MANIFEST_KEY, normalized, {
-    httpMetadata: { contentType: "application/json; charset=utf-8" },
-    customMetadata: {
-      version: check.value.version,
-      keyId: check.value.keyId,
-      publishedAt: check.value.publishedAt,
-    },
-  });
+  await env.UPDATES_KV.put(MANIFEST_KEY, normalized);
 
   logEvent("info", "manifest_published", {
     version: check.value.version,
@@ -289,7 +259,6 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     try {
-      // Enforce HTTPS in production (allow http only for local wrangler dev)
       const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
       if (!isLocal && url.protocol !== "https:") {
         return jsonResponse({ error: "HTTPS is required." }, 426);
@@ -299,6 +268,7 @@ export default {
         return jsonResponse({
           ok: true,
           service: "frd-update-server",
+          storage: "kv+github-releases",
           app: env.APP_NAME,
           owner: env.OWNER_NAME,
           repo: env.ALLOWED_REPO,
@@ -313,11 +283,14 @@ export default {
       }
 
       if (request.method === "GET" && url.pathname.startsWith("/v1/download/")) {
-        const filename = decodeURIComponent(url.pathname.slice("/v1/download/".length));
-        return await handleDownload(filename, env);
+        const rest = url.pathname.slice("/v1/download/".length).split("/");
+        if (rest.length !== 2) {
+          return jsonResponse({ error: "Expected /v1/download/<tag>/<filename>." }, 400);
+        }
+        return await handleDownload(decodeURIComponent(rest[0]), decodeURIComponent(rest[1]), env);
       }
 
-      if (url.pathname.startsWith("/v1/admin/")) {
+      if (url.pathname === "/v1/admin/manifest") {
         const authorized = await verifyAdminBearer(request, env);
         if (!authorized) {
           logEvent("warn", "admin_unauthorized", {
@@ -327,17 +300,10 @@ export default {
           });
           return jsonResponse({ error: "Unauthorized." }, 401);
         }
-
-        if (request.method === "PUT" && url.pathname.startsWith("/v1/admin/releases/")) {
-          const filename = decodeURIComponent(url.pathname.slice("/v1/admin/releases/".length));
-          return await handleAdminUploadRelease(request, env, filename);
+        if (request.method === "PUT") {
+          return await handleAdminPutManifest(request, env, url.hostname);
         }
-
-        if (request.method === "PUT" && url.pathname === "/v1/admin/manifest") {
-          return await handleAdminPutManifest(request, env);
-        }
-
-        return jsonResponse({ error: "Method or endpoint not found." }, 404);
+        return jsonResponse({ error: "Method not allowed." }, 405);
       }
 
       return jsonResponse({ error: "Not found." }, 404);

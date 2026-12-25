@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Signs an FRD Engine release manifest using your local RSA-3072 private key
-and optionally uploads the release binary and manifest.json to Cloudflare Workers.
+and optionally publishes manifest.json to the Cloudflare Workers + KV update server.
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +14,7 @@ param(
     [string]$FrdExePath = '',
     [string]$OutputDir = '',
     [switch]$IncludeCore,
-    [switch]$Upload
+    [switch]$PublishManifest
 )
 $ErrorActionPreference = 'Stop'
 
@@ -39,28 +39,27 @@ if (-not (Test-Path -LiteralPath $FrdExePath -PathType Leaf)) {
 
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 
-function Get-FileEntry([string]$Path, [string]$Target, [string]$ReleaseName) {
+function Get-FileEntry([string]$Path, [string]$Target, [string]$AssetName) {
     $fi = Get-Item -LiteralPath $Path
     $sha = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
-    $url = "$baseUrl/v1/download/$ReleaseName"
+    $url = "$baseUrl/v1/download/v$Version/$AssetName"
     return [ordered]@{
-        name   = $ReleaseName
+        name   = $AssetName
         target = $Target
         sha256 = $sha
         size   = [int64]$fi.Length
         url    = $url
-        _local = $Path
     }
 }
 
-$rawFiles = @()
-$rawFiles += Get-FileEntry -Path $FrdExePath -Target 'FRD.exe' -ReleaseName "FRD-$Version.exe"
+$manifestFiles = @()
+$manifestFiles += Get-FileEntry -Path $FrdExePath -Target 'FRD.exe' -AssetName 'FRD.exe'
 if ($IncludeCore) {
-    $corePath = Join-Path (Split-Path -Parent $PSScriptRoot) 'Engine\FRD-Core.exe'
+    $corePath = Join-Path $repoRoot 'Engine\FRD-Core.exe'
     if (-not (Test-Path -LiteralPath $corePath -PathType Leaf)) {
         throw "FRD-Core.exe not found at $corePath"
     }
-    $rawFiles += Get-FileEntry -Path $corePath -Target 'Engine/FRD-Core.exe' -ReleaseName "FRD-Core-$Version.exe"
+    $manifestFiles += Get-FileEntry -Path $corePath -Target 'Engine/FRD-Core.exe' -AssetName 'FRD-Core.exe'
 }
 
 $publishedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -71,7 +70,7 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.Append("$Version`n")
 [void]$sb.Append("$publishedAt`n")
 [void]$sb.Append("$MinVersion`n")
-foreach ($f in $rawFiles) {
+foreach ($f in $manifestFiles) {
     [void]$sb.Append("$($f.name)|$($f.target)|$($f.sha256)|$($f.size)|$($f.url)`n")
 }
 $payloadBytes = [System.Text.Encoding]::UTF8.GetBytes($sb.ToString())
@@ -85,17 +84,6 @@ try {
 }
 finally {
     $rsa.Dispose()
-}
-
-$manifestFiles = @()
-foreach ($f in $rawFiles) {
-    $manifestFiles += [ordered]@{
-        name   = $f.name
-        target = $f.target
-        sha256 = $f.sha256
-        size   = $f.size
-        url    = $f.url
-    }
 }
 
 $manifest = [ordered]@{
@@ -114,22 +102,19 @@ $manifestJson = $manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "[OK] Signed manifest written to: $manifestPath"
 
-if ($Upload) {
+if ($PublishManifest) {
     $token = $env:FRD_ADMIN_TOKEN
     if (-not $token) {
-        throw 'Set $env:FRD_ADMIN_TOKEN before using -Upload.'
+        $tokenFile = Join-Path $env:USERPROFILE '.frd-secrets\frd-admin-token.txt'
+        if (Test-Path -LiteralPath $tokenFile -PathType Leaf) {
+            $token = (Get-Content -LiteralPath $tokenFile -Raw).Trim()
+        }
+    }
+    if (-not $token) {
+        throw 'Set $env:FRD_ADMIN_TOKEN or create %USERPROFILE%\.frd-secrets\frd-admin-token.txt before using -PublishManifest.'
     }
     $authHeaders = @{ Authorization = "Bearer $token" }
-    foreach ($f in $rawFiles) {
-        Write-Host "[UP] Uploading $($f.name) ($($f.size) bytes)..."
-        $upHeaders = @{
-            Authorization  = "Bearer $token"
-            'X-FRD-SHA256' = $f.sha256
-        }
-        $resp = Invoke-RestMethod -Method Put -Uri "$baseUrl/v1/admin/releases/$($f.name)" -Headers $upHeaders -InFile $f._local -ContentType 'application/octet-stream'
-        Write-Host "[OK] Uploaded $($resp.filename) (etag=$($resp.etag))"
-    }
-    Write-Host "[UP] Publishing signed manifest..."
+    Write-Host "[UP] Publishing signed manifest to $baseUrl/v1/admin/manifest ..."
     $mResp = Invoke-RestMethod -Method Put -Uri "$baseUrl/v1/admin/manifest" -Headers $authHeaders -Body ([System.Text.Encoding]::UTF8.GetBytes($manifestJson)) -ContentType 'application/json; charset=utf-8'
     Write-Host "[OK] Published version $($mResp.version) (keyId=$($mResp.keyId))"
 }
