@@ -22,8 +22,8 @@ using System.Windows.Threading;
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt4-arch)")]
-[assembly: AssemblyVersion("1.3.1.0")]
-[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,7 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.3.1";
+        public const string AppVersion = "1.4.0";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;
@@ -96,7 +96,7 @@ namespace FrdApp
         private CheckBox _chkFrameWarp, _chkRayRecon;
         private ComboBox _cmbBvh, _cmbSmallCull, _cmbLodScale, _cmbDrawScale, _cmbCrowd, _cmbTraffic;
         private ComboBox _cmbSubrender, _cmbThinThreads, _cmbDstorageGb;
-        private CheckBox _chkMotionBlur, _chkHeatHaze, _chkPerfOverlay;
+        private CheckBox _chkMotionBlur, _chkHeatHaze, _chkPerfOverlay, _chkFramePacing, _chkRainFix;
 
         // Controls
         private ComboBox _cmbDsInput, _cmbDsTriggers;
@@ -626,9 +626,13 @@ namespace FrdApp
             _cmbDstorageGb = CreateCombo(new string[] { "16", "24", "32", "8" });
             s3.Children.Add(CreateFieldRow("كاش فك الضغط على القرص (GB)", null, _cmbDstorageGb));
             UniformGrid t3 = new UniformGrid { Columns = 3 };
+            _chkFramePacing = CreateCheck("تنظيم الإطارات السلس", "VODKA 0.9.0 — يقلل تذبذب الإطارات");
+            _chkRainFix = CreateCheck("إصلاح المطر والسماء", "مفعّل افتراضياً في 0.9.0");
             _chkMotionBlur = CreateCheck("ضبابية الحركة", null);
             _chkHeatHaze = CreateCheck("سراب الحرارة", null);
             _chkPerfOverlay = CreateCheck("لوحة الأداء F9", null);
+            t3.Children.Add(_chkFramePacing);
+            t3.Children.Add(_chkRainFix);
             t3.Children.Add(_chkMotionBlur);
             t3.Children.Add(_chkHeatHaze);
             t3.Children.Add(_chkPerfOverlay);
@@ -903,7 +907,7 @@ namespace FrdApp
             Border c2 = CreateCard();
             StackPanel s2 = new StackPanel();
             s2.Children.Add(CreateSectionTitle("\uE8A5", "التراخيص والمصادر", null));
-            s2.Children.Add(CreateParagraph("محرك التوافق Engine\\FRD-Core.exe مبني على مشروع VODKA 0.7.7 مفتوح المصدر (المشتق من larp)، والمرخّص بموجب GPL-3.0-or-later. نص الترخيص موجود في Engine\\LICENSE وإشعار حقوق الملكية في NOTICE والكود المصدري في مجلد SDK."));
+            s2.Children.Add(CreateParagraph("محرك التوافق Engine\\FRD-Core.exe مبني على مشروع VODKA 0.9.0 مفتوح المصدر (المشتق من larp)، والمرخّص بموجب GPL-3.0-or-later. نص الترخيص موجود في Engine\\LICENSE وإشعار حقوق الملكية في NOTICE والكود المصدري في مجلد SDK."));
             s2.Children.Add(CreateParagraph("مكتبات Direct3D 12 Agility SDK و NVIDIA DLSS و Streamline تابعة لشركاتها، وتراخيصها محفوظة بجانب ملفاتها داخل Engine."));
             StackPanel lb = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Button bLic = CreateButton("عرض الترخيص", "FrdSecondaryButton", "\uE8A5");
@@ -1033,6 +1037,8 @@ namespace FrdApp
             _chkAutoMin.IsChecked = _cfg.AutoMinimize;
             _chkDisableAllMods.IsChecked = _cfg.DisableMods;
             _chkPerfOverlay.IsChecked = _cfg.PerfOverlay;
+            _chkFramePacing.IsChecked = _cfg.FramePacing;
+            _chkRainFix.IsChecked = _cfg.RainFix;
 
             SelectCombo(_cmbSubrender, _cfg.SubrenderWorkers.ToString());
             SelectCombo(_cmbThinThreads, _cfg.ThinThreads.ToString());
@@ -1092,6 +1098,8 @@ namespace FrdApp
             _cfg.AutoMinimize = _chkAutoMin.IsChecked == true;
             _cfg.DisableMods = _chkDisableAllMods.IsChecked == true;
             _cfg.PerfOverlay = _chkPerfOverlay.IsChecked == true;
+            _cfg.FramePacing = _chkFramePacing.IsChecked == true;
+            _cfg.RainFix = _chkRainFix.IsChecked == true;
 
             int n;
             if (int.TryParse(GetCombo(_cmbSubrender, "6"), out n)) _cfg.SubrenderWorkers = n;
@@ -1266,6 +1274,9 @@ namespace FrdApp
             if (_cfg.SubrenderWorkers >= 5 && _cfg.SubrenderWorkers <= 8) psi.EnvironmentVariables["LARP_SUBRENDER_WORKERS"] = _cfg.SubrenderWorkers.ToString();
             psi.EnvironmentVariables["LARP_DSTORAGE_CACHE_GB"] = _cfg.DstorageCacheGb.ToString();
             psi.EnvironmentVariables["LARP_PERF_OVERLAY"] = _cfg.PerfOverlay ? "1" : "0";
+            psi.EnvironmentVariables["LARP_FRAME_PACING"] = _cfg.FramePacing ? "1" : "0";
+            psi.EnvironmentVariables["LARP_FRAME_WAITABLE_TIMER"] = "1";
+            psi.EnvironmentVariables["LARP_RAIN_FIX"] = _cfg.RainFix ? "1" : "0";
             psi.EnvironmentVariables["LARP_LAZY_PIPELINES"] = "0";
             if (_cfg.DisableMods) psi.EnvironmentVariables["LARP_NO_MODS"] = "1";
 

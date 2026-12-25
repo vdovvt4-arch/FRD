@@ -36,6 +36,7 @@ namespace FrdApp
         public bool AllowTearing { get; set; }
         public bool Vsync { get; set; }
         public bool RainFix { get; set; }
+        public bool FramePacing { get; set; }
         public string DsInput { get; set; }
         public string DsTriggerStrength { get; set; }
         public bool DsHaptics { get; set; }
@@ -64,7 +65,8 @@ namespace FrdApp
             AsyncCompute = true;
             AllowTearing = true;
             Vsync = false;
-            RainFix = false;
+            RainFix = true;
+            FramePacing = true;
             DsInput = "auto";
             DsTriggerStrength = "strong";
             DsHaptics = true;
@@ -326,6 +328,8 @@ namespace FrdApp
                     {
                         if (loaded.Settings == null || loaded.Settings.Count == 0)
                             loaded.Settings = FrdConfig.CreateSmoothSettings();
+                        if (json.IndexOf("\"FramePacing\"", StringComparison.OrdinalIgnoreCase) < 0)
+                            loaded.FramePacing = true;
                         cfg = loaded;
                     }
                 }

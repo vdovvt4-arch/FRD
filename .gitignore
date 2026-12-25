@@ -30,6 +30,7 @@
 /Engine/mods/
 /Engine/shader-replace/
 /Engine/licenses/
+/Engine/UPSTREAM-CHANGELOG.md
 /Reports/
 
 # Private keys, certificates, tokens, and environment secrets (NEVER COMMIT)
