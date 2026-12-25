@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "frd-update-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "r2_buckets": [
+    {
+      "binding": "UPDATES_BUCKET",
+      "bucket_name": "frd-updates"
+    }
+  ],
+  "vars": {
+    "APP_NAME": "FRD Engine",
+    "OWNER_NAME": "Forde_Reter",
+    "ALLOWED_REPO": "https://github.com/vdovvt4-arch/FRD"
+  }
+}

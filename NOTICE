@@ -1,0 +1,34 @@
+FRD Engine — Copyright and Third-Party Notices
+==============================================
+
+Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt4-arch)
+All rights reserved for original FRD Engine contributions, including:
+- The FRD Engine desktop application (`SDK/frd-desktop-app/`)
+- The FRD Cloudflare update server (`update-server/`)
+- Release signing, build, and deployment scripts (`scripts/`)
+- Hardware profiles (`Profiles/`), Arabic documentation, and branding assets
+
+License Terms
+-------------
+The compatibility runtime and upstream source tree under `SDK/` are based on
+VODKA (https://github.com/skuza-oss/vodka), derived from `larp`, which is
+licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
+See `LICENSE` and `SDK/LICENSE` for the full license text.
+
+In accordance with GPL-3.0, this public repository preserves the original
+authors' copyright notices and license terms. Changes and additions authored
+by Forde_Reter are copyrighted by Forde_Reter (2026) and distributed under the
+same GPL-3.0-or-later terms where combined with GPL-3.0 works.
+
+Third-Party Components (Not Redistributed in This Repository)
+-------------------------------------------------------------
+The following runtime components are downloaded directly from their official
+upstream sources and verified locally by SHA-256 checksum inside `FRD.exe`:
+- Microsoft Direct3D 12 Agility SDK (Microsoft Corporation)
+- NVIDIA DLSS Super Resolution & Ray Reconstruction (NVIDIA Corporation)
+- NVIDIA Streamline SDK & Frame Generation (NVIDIA Corporation)
+- NVIDIA Reflex 2 Frame Warp (NVIDIA Corporation)
+
+All trademarks and third-party binaries belong to their respective owners.
+This repository contains no game files, game code, game assets, saves, caches,
+private signing keys, or proprietary runtime binaries.

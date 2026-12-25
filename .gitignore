@@ -1,0 +1,60 @@
+# Logs, dumps, and local diagnostics
+*.log
+*.dmp
+*.mdmp
+*.pdb
+*.part
+
+# Binaries, packages, and compiled executables (publish via Releases / Cloudflare R2)
+*.exe
+*.dll
+*.asi
+*.zip
+*.tar.gz
+*.nupkg
+*.msi
+
+# Game files and proprietary runtime downloads (never commit to a public repository)
+*.rpf
+*.xvd
+*.xs
+/Engine/D3D12/
+/Engine/dlss/
+/Engine/streamline/
+/Engine/fsr/
+/Engine/xess/
+/Engine/mfg/
+/Engine/backups/
+/Engine/cache/
+/Engine/data/
+/Engine/mods/
+/Engine/shader-replace/
+/Engine/licenses/
+/Reports/
+
+# Private keys, certificates, tokens, and environment secrets (NEVER COMMIT)
+*.pem
+*.key
+*.pfx
+*.p12
+*.snk
+*.private.xml
+frd-update-private*
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+secrets/
+**/secrets/
+
+# Build & tool outputs
+node_modules/
+**/node_modules/
+.wrangler/
+**/.wrangler/
+dist/
+**/dist/
+target/
+**/target/
+.DS_Store
+Thumbs.db
