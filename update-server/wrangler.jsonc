@@ -26,7 +26,7 @@
   "vars": {
     "APP_NAME": "FRD Engine",
     "OWNER_NAME": "Forde_Reter",
-    "ALLOWED_REPO": "https://github.com/vdovvt4-arch/FRD",
-    "ALLOWED_REPO_SLUG": "vdovvt4-arch/FRD"
+    "ALLOWED_REPO": "https://github.com/vdovvt32-hub/FRD",
+    "ALLOWED_REPO_SLUG": "vdovvt32-hub/FRD"
   }
 }

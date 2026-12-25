@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Builds FRD.exe from SDK\frd-desktop-app\ using the built-in .NET Framework 4.x C# compiler (csc.exe).
-Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt4-arch)
+Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt32-hub)
 #>
 [CmdletBinding()]
 param(

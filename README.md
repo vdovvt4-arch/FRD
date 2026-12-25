@@ -1,6 +1,6 @@
 # FRD Engine
 
-> **Copyright © 2026 Forde_Reter ([vdovvt4-arch](https://github.com/vdovvt4-arch))**
+> **Copyright © 2026 Forde_Reter ([vdovvt32-hub](https://github.com/vdovvt32-hub))**
 > — واجهة التحكم وإدارة الأداء والتحديثات المحمية لمحرك **FRD**.
 >
 > المحرك الأساسي داخل `SDK/` مبني على مشروع **VODKA** (المشتق من `larp`) المرخّص تحت **GPL-3.0-or-later**.
@@ -81,5 +81,5 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-frd.ps1
 
 ## الحقوق والتواصل
 
-- **المالك / المطوّر:** Forde_Reter — [@vdovvt4-arch](https://github.com/vdovvt4-arch)
+- **المالك / المطوّر:** Forde_Reter — [@vdovvt32-hub](https://github.com/vdovvt32-hub)
 - **الحقوق:** © 2026 Forde_Reter. تعديلات وإضافات FRD محفوظة لصاحبها تحت شروط الترخيص المذكورة في [`LICENSE`](LICENSE) و[`NOTICE`](NOTICE).

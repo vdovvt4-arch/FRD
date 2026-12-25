@@ -1,6 +1,6 @@
 /*
  * FRD Engine — Signed Cloudflare Auto-Updater
- * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt4-arch)
+ * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt32-hub)
  *
  * Security model:
  *   - HTTPS / TLS 1.2+ required for manifest and binary downloads.

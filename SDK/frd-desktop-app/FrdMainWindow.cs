@@ -21,9 +21,9 @@ using System.Windows.Threading;
 [assembly: AssemblyDescription("FRD Engine — Control Center & Signed Cloudflare Updater")]
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
-[assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt4-arch)")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt32-hub)")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,7 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.4.0";
+        public const string AppVersion = "1.4.1";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;
@@ -893,13 +893,13 @@ namespace FrdApp
 
             Border c1 = CreateCard();
             StackPanel s1 = new StackPanel();
-            s1.Children.Add(CreateSectionTitle("\uE946", "FRD Engine " + AppVersion, "Copyright © 2026 Forde_Reter (vdovvt4-arch)"));
+            s1.Children.Add(CreateSectionTitle("\uE946", "FRD Engine " + AppVersion, "Copyright © 2026 Forde_Reter (vdovvt32-hub)"));
             s1.Children.Add(CreateParagraph("واجهة تحكم وإعدادات مخصصة لجهاز Ryzen 7 9800X3D و RTX 5070: بروفايلات أداء، تبديل DLDSR تلقائي، إدارة المكتبات والإضافات، أدوات فحص الملفات، وتحديثات موقّعة رقمياً عبر Cloudflare."));
-            s1.Children.Add(CreateParagraph("جميع الحقوق لتعديلات وإضافات FRD محفوظة لـ Forde_Reter (https://github.com/vdovvt4-arch)."));
+            s1.Children.Add(CreateParagraph("جميع الحقوق لتعديلات وإضافات FRD محفوظة لـ Forde_Reter (https://github.com/vdovvt32-hub)."));
             Button bRepo = CreateButton("مستودع GitHub", "FrdSecondaryButton", "\uE774");
             bRepo.HorizontalAlignment = HorizontalAlignment.Left;
             bRepo.Margin = new Thickness(0, 6, 0, 0);
-            bRepo.Click += delegate { Process.Start("https://github.com/vdovvt4-arch/FRD"); };
+            bRepo.Click += delegate { Process.Start("https://github.com/vdovvt32-hub/FRD"); };
             s1.Children.Add(bRepo);
             c1.Child = s1;
             sp.Children.Add(c1);

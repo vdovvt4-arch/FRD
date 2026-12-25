@@ -1,6 +1,6 @@
 /**
  * FRD Engine — Secured Signed Update Server (Cloudflare Workers + KV)
- * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt4-arch)
+ * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt32-hub)
  *
  * Endpoints:
  *   GET  /health                          -> Service status & ownership info

@@ -1,7 +1,7 @@
 # FRD Cloudflare Update Server
 
 سيرفر تحديثات محمي وموقع رقمياً لتطبيق **FRD Engine** مبني على **Cloudflare Workers + KV + GitHub Releases** (مجاني بالكامل بدون الحاجة لتفعيل بطاقة R2).
-Copyright © 2026 **Forde_Reter** ([vdovvt4-arch](https://github.com/vdovvt4-arch))
+Copyright © 2026 **Forde_Reter** ([vdovvt32-hub](https://github.com/vdovvt32-hub))
 
 ## الحماية المدمجة
 
