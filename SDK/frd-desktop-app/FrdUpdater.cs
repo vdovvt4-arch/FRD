@@ -67,10 +67,8 @@ namespace FrdApp
 
         public static string ResolveServerUrl(FrdConfig cfg)
         {
-            string raw = (cfg != null && !string.IsNullOrWhiteSpace(cfg.UpdateServerUrl))
-                ? cfg.UpdateServerUrl.Trim()
-                : DefaultServerUrl;
-            return raw.TrimEnd('/');
+            // Hard-pinned to the official HTTPS update server (prevents tampering or URL hijacking).
+            return DefaultServerUrl.TrimEnd('/');
         }
 
         private static bool IsHttpsUrl(string raw)

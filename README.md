@@ -6,12 +6,12 @@
 
 **واجهة تحكم وأداء عربية أصلية مبنية على محرك VODKA 0.9.0 مع تحديثات موقّعة رقمياً عبر Cloudflare**
 
-[![Version](https://img.shields.io/badge/version-1.4.2-0EA5E9?style=for-the-badge)](https://frd-update-server.orde-eter-ot.workers.dev)
+[![Version](https://img.shields.io/badge/version-1.4.3-0EA5E9?style=for-the-badge)](https://frd-update-server.orde-eter-ot.workers.dev)
 [![Core](https://img.shields.io/badge/core-VODKA%200.9.0-6366F1?style=for-the-badge)](https://github.com/vdovvt32-hub/FRD)
 [![Security](https://img.shields.io/badge/updates-RSA--3072%20%2B%20SHA--256-22C55E?style=for-the-badge)](#الأمان-وحماية-التحديثات)
 [![License](https://img.shields.io/badge/license-GPL--3.0-94A3B8?style=for-the-badge)](LICENSE)
 
-[**🌐 الموقع الرسمي الحيّ**](https://frd-update-server.orde-eter-ot.workers.dev) · [**⬇ تحميل أحدث إصدار**](https://frd-update-server.orde-eter-ot.workers.dev/v1/download/v1.4.2/FRD.exe) · [**🔐 بيان التحديث الموقّع**](https://frd-update-server.orde-eter-ot.workers.dev/v1/manifest.json)
+[**🌐 الموقع الرسمي الحيّ**](https://frd-update-server.orde-eter-ot.workers.dev) · [**⬇ تحميل أحدث إصدار**](https://frd-update-server.orde-eter-ot.workers.dev/v1/download/v1.4.3/FRD.exe) · [**🔐 بيان التحديث الموقّع**](https://frd-update-server.orde-eter-ot.workers.dev/v1/manifest.json)
 
 > **Copyright © 2026 Forde_Reter ([vdovvt32-hub](https://github.com/vdovvt32-hub))**
 

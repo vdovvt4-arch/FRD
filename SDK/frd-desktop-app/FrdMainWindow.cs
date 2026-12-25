@@ -22,8 +22,8 @@ using System.Windows.Threading;
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt32-hub)")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,7 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.4.2";
+        public const string AppVersion = "1.4.3";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;
@@ -115,7 +115,6 @@ namespace FrdApp
         private TextBox _txtConsole;
 
         // Updates & About
-        private TextBox _txtUpdateServer;
         private TextBlock _lblUpdateStatus;
         private TextBlock _lblUpdateNotes;
         private Button _btnInstallUpdate;
@@ -881,28 +880,17 @@ namespace FrdApp
 
             Border cUpd = CreateCard();
             StackPanel sUpd = new StackPanel();
-            sUpd.Children.Add(CreateSectionTitle("\uE895", "التحديثات التلقائية المحمية (Cloudflare)", "يتحقق FRD من التوقيع الرقمي RSA-3072 وبصمة SHA-256 وحجم كل ملف قبل التثبيت مع رجوع تلقائي عند الفشل."));
-            _txtUpdateServer = CreateTextBox();
-            _txtUpdateServer.Height = 44;
-            _txtUpdateServer.Padding = new Thickness(12, 0, 12, 0);
-            _txtUpdateServer.Text = FrdUpdater.ResolveServerUrl(_cfg);
-            _txtUpdateServer.Margin = new Thickness(0, 2, 0, 0);
-            _txtUpdateServer.TextChanged += delegate
-            {
-                if (_cfg != null && !_loading)
-                    _cfg.UpdateServerUrl = (_txtUpdateServer.Text ?? "").Trim();
-            };
-            sUpd.Children.Add(CreateStackedField("رابط سيرفر التحديثات (HTTPS)", "Cloudflare Workers — يتصل تلقائياً عند فتح التطبيق", _txtUpdateServer));
-            _lblUpdateStatus = CreateParagraph("الإصدار الحالي: " + AppVersion + " — اضغط فحص التحديثات للتحقق من السيرفر.");
+            sUpd.Children.Add(CreateSectionTitle("\uE895", "التحديثات التلقائية المحمية", "يتحقق التطبيق من التوقيع الرقمي RSA-3072 وبصمة SHA-256 وحجم كل ملف قبل التثبيت مع رجوع تلقائي عند الفشل."));
+            _lblUpdateStatus = CreateParagraph("الإصدار الحالي: " + AppVersion + " — اضغط زر التحقق من التحديثات للفحص الآمن.");
             sUpd.Children.Add(_lblUpdateStatus);
             _lblUpdateNotes = new TextBlock { FontSize = 12, Foreground = TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
             sUpd.Children.Add(_lblUpdateNotes);
-            StackPanel ub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-            Button bCheckUpd = CreateButton("فحص التحديثات الآن", "FrdPrimaryButton", "\uE72C");
-            bCheckUpd.Height = 40;
+            StackPanel ub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            Button bCheckUpd = CreateButton("التحقق من التحديثات", "FrdPrimaryButton", "\uE72C");
+            bCheckUpd.Height = 42;
             bCheckUpd.Click += OnCheckUpdatesClicked;
             _btnInstallUpdate = CreateButton("تثبيت التحديث الآن", "FrdSecondaryButton", "\uE896");
-            _btnInstallUpdate.Height = 40;
+            _btnInstallUpdate.Height = 42;
             _btnInstallUpdate.Margin = new Thickness(10, 0, 0, 0);
             _btnInstallUpdate.IsEnabled = false;
             _btnInstallUpdate.Click += OnInstallUpdateClicked;
@@ -1030,9 +1018,7 @@ namespace FrdApp
 
         private void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
         {
-            string url = (_txtUpdateServer.Text ?? "").Trim();
-            _cfg.UpdateServerUrl = url;
-            FrdStorage.Save(_cfg);
+            string url = FrdUpdater.ResolveServerUrl(_cfg);
             _pendingUpdate = null;
             _btnInstallUpdate.IsEnabled = false;
             _lblUpdateNotes.Visibility = Visibility.Collapsed;
@@ -1145,7 +1131,6 @@ namespace FrdApp
             SelectCombo(_cmbDsInput, _cfg.DsInput);
             SelectCombo(_cmbDsTriggers, _cfg.DsTriggerStrength);
             _chkDsHaptics.IsChecked = _cfg.DsHaptics;
-            if (_txtUpdateServer != null) _txtUpdateServer.Text = FrdUpdater.ResolveServerUrl(_cfg);
 
             SelectCombo(_cmbUpscaler, GetSetting("upscaler", "dlss"));
             SelectCombo(_cmbUpscalerMode, GetSetting("upscaler_mode", "quality"));
@@ -1208,7 +1193,6 @@ namespace FrdApp
             _cfg.DsInput = GetCombo(_cmbDsInput, "auto");
             _cfg.DsTriggerStrength = GetCombo(_cmbDsTriggers, "strong");
             _cfg.DsHaptics = _chkDsHaptics.IsChecked == true;
-            if (_txtUpdateServer != null) _cfg.UpdateServerUrl = (_txtUpdateServer.Text ?? "").Trim();
 
             _cfg.Settings["upscaler"] = GetCombo(_cmbUpscaler, "dlss");
             _cfg.Settings["upscaler_mode"] = GetCombo(_cmbUpscalerMode, "quality");
