@@ -1,13 +1,14 @@
 /*
- * FRD Engine — Signed Cloudflare Auto-Updater
+ * FRD Engine — Locked & Signed Cloudflare Auto-Updater
  * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt32-hub)
  *
  * Security model:
+ *   - Immutable hard-pinned official HTTPS update endpoint (cannot be edited, cleared, or overridden).
  *   - HTTPS / TLS 1.2+ required for manifest and binary downloads.
  *   - RSA-3072 (SHA-256) digital signature verification over canonical manifest payload.
  *   - Public key only embedded in binary; private key remains offline/outside repository.
- *   - Mandatory exact file size and SHA-256 verification before replacement.
- *   - Automatic timestamped backup and rollback if replacement or post-copy verification fails.
+ *   - Mandatory exact file size and SHA-256 verification before and after replacement.
+ *   - Multi-process safe self-replacement with timestamped backup and automatic rollback.
  */
 using System;
 using System.Collections.Generic;
@@ -48,13 +49,14 @@ namespace FrdApp
         public bool UpdateAvailable;
         public bool SignatureValid;
         public string Error;
+        public string ErrorEn;
         public UpdateManifest Manifest;
     }
 
     public static class FrdUpdater
     {
-        // Default Cloudflare Workers URL (live production endpoint)
-        public const string DefaultServerUrl = "https://frd-update-server.orde-eter-ot.workers.dev";
+        // Immutable official Cloudflare Workers endpoint — never editable by user or config file.
+        private const string OfficialServerUrl = "https://frd-update-server.orde-eter-ot.workers.dev";
 
         // Embedded RSA-3072 PUBLIC KEY ONLY (private key is stored outside the repo)
         private const string TrustedKeyId = "frd-rsa-2026-01";
@@ -67,8 +69,7 @@ namespace FrdApp
 
         public static string ResolveServerUrl(FrdConfig cfg)
         {
-            // Hard-pinned to the official HTTPS update server (prevents tampering or URL hijacking).
-            return DefaultServerUrl.TrimEnd('/');
+            return OfficialServerUrl;
         }
 
         private static bool IsHttpsUrl(string raw)
@@ -155,20 +156,10 @@ namespace FrdApp
             return Version.TryParse(clean, out v) ? v : null;
         }
 
-        public static UpdateCheckResult CheckForUpdates(string serverUrl, string currentVersion)
+        public static UpdateCheckResult CheckForUpdates(string ignoredUrl, string currentVersion)
         {
             UpdateCheckResult res = new UpdateCheckResult();
-            string baseUrl = (serverUrl ?? "").Trim().TrimEnd('/');
-            if (baseUrl.Length == 0)
-            {
-                res.Error = "لم يتم ضبط رابط سيرفر التحديثات (Cloudflare) بعد.";
-                return res;
-            }
-            if (!IsHttpsUrl(baseUrl))
-            {
-                res.Error = "رابط السيرفر مرفوض أمنياً: يجب أن يبدأ بـ https://.";
-                return res;
-            }
+            string baseUrl = OfficialServerUrl;
 
             try
             {
@@ -186,14 +177,16 @@ namespace FrdApp
                 UpdateManifest manifest = ser.Deserialize<UpdateManifest>(json);
                 if (manifest == null)
                 {
-                    res.Error = "تعذّر قراءة ملف التحديث (manifest.json) من السيرفر.";
+                    res.Error = "تعذّر قراءة بيان التحديث من السيرفر الرسمي.";
+                    res.ErrorEn = "Could not parse update manifest from official server.";
                     return res;
                 }
 
                 if (!VerifyManifestSignature(manifest))
                 {
                     res.SignatureValid = false;
-                    res.Error = "تحذير أمني: فشل التحقق من التوقيع الرقمي للتحديث (RSA-SHA256) — تم رفض التحديث!";
+                    res.Error = "تحذير أمني: فشل التحقق من التوقيع الرقمي (RSA-3072) — تم رفض التحديث!";
+                    res.ErrorEn = "Security alert: RSA-3072 digital signature verification failed — update rejected!";
                     return res;
                 }
 
@@ -209,6 +202,7 @@ namespace FrdApp
             catch (Exception ex)
             {
                 res.Error = "تعذّر الاتصال بسيرفر التحديثات: " + ex.Message;
+                res.ErrorEn = "Unable to reach update server: " + ex.Message;
                 return res;
             }
         }
@@ -217,7 +211,7 @@ namespace FrdApp
         {
             restartRequired = false;
             if (!VerifyManifestSignature(manifest))
-                throw new InvalidOperationException("تم رفض التحديث: التوقيع الرقمي غير صالح.");
+                throw new InvalidOperationException("Signature verification failed (RSA-3072).");
 
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             string stageDir = Path.Combine(Path.GetTempPath(), "frd-update-" + Guid.NewGuid().ToString("N"));
@@ -234,25 +228,25 @@ namespace FrdApp
             {
                 UpdateFileInfo f = manifest.files[i];
                 if (!IsHttpsUrl(f.url))
-                    throw new InvalidOperationException("رابط تنزيل غير آمن: " + f.url);
+                    throw new InvalidOperationException("Insecure download URL rejected.");
 
-                log("[↓] جاري تنزيل التحديث: " + f.name + " ...");
+                log("[↓] Downloading verified update: " + f.name + " ...");
                 string tmpFile = Path.Combine(stageDir, f.name);
                 using (WebClient wc = new WebClient())
                 {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "FRD-Updater/1.0";
+                    wc.Headers[HttpRequestHeader.UserAgent] = "FRD-Updater/1.5";
                     wc.DownloadFile(f.url, tmpFile);
                 }
 
                 FileInfo fi = new FileInfo(tmpFile);
                 if (fi.Length != f.size)
-                    throw new InvalidOperationException("فشل التحقق من حجم الملف: " + f.name);
+                    throw new InvalidOperationException("File size mismatch: " + f.name);
 
                 string actualSha = FrdRuntimes.ComputeSha256(tmpFile);
                 if (!string.Equals(actualSha, f.sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("تحذير أمني: بصمة SHA-256 غير مطابقة للملف: " + f.name);
+                    throw new InvalidOperationException("SHA-256 mismatch: " + f.name);
 
-                log("[✔] تم توثيق SHA-256 والحجم للملف: " + f.name);
+                log("[✔] Verified SHA-256 & size: " + f.name);
 
                 string destPath = f.target == "FRD.exe"
                     ? Path.Combine(FrdPaths.AppRoot, "FRD.exe")
@@ -275,8 +269,8 @@ namespace FrdApp
                         File.Copy(tmpFile, destPath, true);
                         string postSha = FrdRuntimes.ComputeSha256(destPath);
                         if (!string.Equals(postSha, f.sha256, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidOperationException("فشل التحقق بعد النسخ.");
-                        log("[✔] تم تحديث " + f.target + " بنجاح.");
+                            throw new InvalidOperationException("Post-copy SHA-256 verification failed.");
+                        log("[✔] Updated " + f.target + " successfully.");
                     }
                     catch
                     {
@@ -299,8 +293,9 @@ namespace FrdApp
                 StringBuilder ps = new StringBuilder();
                 ps.AppendLine("$ErrorActionPreference = 'Stop'");
                 ps.AppendLine("try { Wait-Process -Id " + pid + " -Timeout 30 -ErrorAction SilentlyContinue } catch {}");
-                ps.AppendLine("Start-Sleep -Milliseconds 600");
                 ps.AppendLine("$dst = '" + exeDst.Replace("'", "''") + "'");
+                ps.AppendLine("Get-Process -Name 'FRD' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dst } | Stop-Process -Force -ErrorAction SilentlyContinue");
+                ps.AppendLine("Start-Sleep -Milliseconds 700");
                 ps.AppendLine("$new = '" + exeNew.Replace("'", "''") + "'");
                 ps.AppendLine("$bak = '" + exeBackup.Replace("'", "''") + "'");
                 ps.AppendLine("$exp = '" + expectedSha + "'");
@@ -322,7 +317,7 @@ namespace FrdApp
                 psi.CreateNoWindow = true;
                 Process.Start(psi);
                 restartRequired = true;
-                log("[↻] تم تجهيز التحديث الآمن مع نسخة احتياطية. جاري إعادة تشغيل FRD...");
+                log("[↻] Update staged safely with rollback protection. Restarting FRD...");
             }
         }
     }

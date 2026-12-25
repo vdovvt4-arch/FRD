@@ -37,10 +37,10 @@ namespace FrdApp
         public bool Vsync { get; set; }
         public bool RainFix { get; set; }
         public bool FramePacing { get; set; }
+        public string UiLanguage { get; set; }
         public string DsInput { get; set; }
         public string DsTriggerStrength { get; set; }
         public bool DsHaptics { get; set; }
-        public string UpdateServerUrl { get; set; }
         public Dictionary<string, string> Settings { get; set; }
 
         public FrdConfig()
@@ -67,10 +67,10 @@ namespace FrdApp
             Vsync = false;
             RainFix = true;
             FramePacing = true;
+            UiLanguage = "ar";
             DsInput = "auto";
             DsTriggerStrength = "strong";
             DsHaptics = true;
-            UpdateServerUrl = "";
             Settings = CreateSmoothSettings();
         }
 
@@ -330,6 +330,10 @@ namespace FrdApp
                             loaded.Settings = FrdConfig.CreateSmoothSettings();
                         if (json.IndexOf("\"FramePacing\"", StringComparison.OrdinalIgnoreCase) < 0)
                             loaded.FramePacing = true;
+                        if (string.IsNullOrWhiteSpace(loaded.UiLanguage))
+                            loaded.UiLanguage = "ar";
+                        else
+                            loaded.UiLanguage = loaded.UiLanguage.Trim().ToLowerInvariant() == "en" ? "en" : "ar";
                         cfg = loaded;
                     }
                 }

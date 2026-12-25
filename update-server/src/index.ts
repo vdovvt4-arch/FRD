@@ -1,5 +1,5 @@
 /**
- * FRD Engine — Live Showcase Website & Secured Signed Update Server
+ * FRD Engine — Official Release Page & Signed Update Server
  * Cloudflare Workers + KV + GitHub Releases
  * Copyright (c) 2026 Forde_Reter (https://github.com/vdovvt32-hub)
  */
@@ -150,18 +150,17 @@ function validateManifest(
   return { ok: true, value: m as SignedManifest };
 }
 
-async function handleLandingPage(env: WorkerEnv, origin: string): Promise<Response> {
+async function handleLandingPage(request: Request, env: WorkerEnv, origin: string): Promise<Response> {
+  const urlObj = new URL(request.url);
+  const defaultEn = urlObj.searchParams.get("lang") === "en";
   const raw = await env.UPDATES_KV.get(MANIFEST_KEY, "text");
   let manifest: SignedManifest | null = null;
   if (raw) {
     try { manifest = JSON.parse(raw) as SignedManifest; } catch { manifest = null; }
   }
 
-  const version = escapeHtml(manifest?.version ?? "1.4.3");
+  const version = escapeHtml(manifest?.version ?? "1.5.0");
   const publishedDate = manifest?.publishedAt ? escapeHtml(manifest.publishedAt.slice(0, 10)) : "2026-12-25";
-  const notes = escapeHtml(
-    manifest?.notes ?? "ترقية المحرك الأساسي إلى VODKA 0.9.0 مع تحديثات موقّعة رقمياً RSA-3072 عبر Cloudflare."
-  );
   const frdFile = manifest?.files?.find((f) => f.target === "FRD.exe") ?? manifest?.files?.[0];
   const downloadUrl = escapeHtml(frdFile?.url ?? `${origin}/v1/download/v${version}/FRD.exe`);
   const sha256 = escapeHtml((frdFile?.sha256 ?? "").toUpperCase());
@@ -172,338 +171,302 @@ async function handleLandingPage(env: WorkerEnv, origin: string): Promise<Respon
   const owner = escapeHtml(env.OWNER_NAME);
 
   const html = `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="${defaultEn ? "en" : "ar"}" dir="${defaultEn ? "ltr" : "rtl"}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>FRD Engine v${version} — الموقع الرسمي والتحديثات المحمية</title>
-  <meta name="description" content="FRD Engine — تطبيق تحكم وأداء عربي أصلي مبني على محرك VODKA 0.9.0 مع تحديثات موقّعة رقمياً عبر Cloudflare." />
+  <title>FRD Engine ${version} — Windows x64</title>
+  <meta name="description" content="FRD Engine — 64-bit Windows launcher and configuration frontend for VODKA 0.9.0 with Arabic/English UI and RSA-3072 signed updates." />
   <link rel="icon" type="image/png" href="${rawBase}/icon.png" />
   <style>
     :root{
-      --bg:#04070F;--surface:#0B1222;--surface2:#0F182E;--border:rgba(148,163,184,.14);
-      --border-hi:rgba(56,189,248,.42);--cyan:#0EA5E9;--bright:#38BDF8;--indigo:#6366F1;
-      --violet:#818CF8;--text:#F8FAFC;--muted:#94A3B8;--dim:#64748B;--ok:#22C55E;
+      --bg:#080B12;--panel:#0E1320;--panel2:#12192B;--line:#1D2740;--line2:#2A3759;
+      --pink:#E11D74;--coral:#FF7A45;--cyan:#0EA5E9;--text:#EDF2F7;--muted:#94A3B8;--dim:#64748B;--ok:#22C55E;
     }
     *{box-sizing:border-box;margin:0;padding:0}
-    html{scroll-behavior:smooth}
     body{
-      font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;
-      background:var(--bg);color:var(--text);line-height:1.7;min-height:100vh;overflow-x:hidden;
+      font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,-apple-system,sans-serif;
+      background:var(--bg);color:var(--text);line-height:1.65;font-size:15px;
     }
-    .bg-fx{position:fixed;inset:0;z-index:-2;pointer-events:none;overflow:hidden}
-    .bg-fx::before{
-      content:"";position:absolute;inset:-20%;
-      background:
-        radial-gradient(600px circle at 82% 12%,rgba(14,165,233,.20),transparent 60%),
-        radial-gradient(640px circle at 15% 18%,rgba(99,102,241,.20),transparent 62%),
-        radial-gradient(520px circle at 50% 85%,rgba(56,189,248,.09),transparent 65%);
-      animation:drift 16s ease-in-out infinite alternate;
-    }
-    .bg-grid{
-      position:fixed;inset:0;z-index:-1;pointer-events:none;
-      background-image:linear-gradient(rgba(148,163,184,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.04) 1px,transparent 1px);
-      background-size:48px 48px;
-      mask-image:radial-gradient(ellipse 85% 65% at 50% 20%,#000 35%,transparent 100%);
-    }
-    @keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-2%,2%,0) scale(1.06)}}
-    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}}
     a{color:inherit;text-decoration:none}
-    .wrap{max-width:1160px;margin:0 auto;padding:22px 22px 72px}
+    .top-rule{height:3px;background:linear-gradient(90deg,var(--pink) 0%,var(--coral) 45%,var(--cyan) 100%)}
+    .bar{border-bottom:1px solid var(--line);background:#0A0E18}
+    .bar-in{max-width:1180px;margin:0 auto;padding:0 24px;height:58px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .brand{display:flex;align-items:center;gap:11px;direction:ltr}
+    .brand svg{width:28px;height:28px;flex-shrink:0}
+    .brand-title{font-weight:800;font-size:15.5px;letter-spacing:.4px;color:#fff}
+    .brand-sub{font-size:11px;font-weight:700;color:var(--pink);letter-spacing:.8px;margin-left:4px}
+    .menu{display:flex;align-items:center;gap:22px;font-size:13.5px;color:var(--muted)}
+    .menu a:hover{color:#fff}
+    .lang-btn{
+      border:1px solid var(--line2);background:var(--panel);color:var(--text);
+      padding:5px 12px;border-radius:6px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;
+    }
+    .lang-btn:hover{border-color:var(--cyan);color:#fff}
 
-    /* Nav */
-    .nav{
-      position:sticky;top:14px;z-index:20;
-      display:flex;align-items:center;justify-content:space-between;gap:14px;
-      padding:10px 18px;border:1px solid var(--border);
-      background:rgba(7,11,20,.72);backdrop-filter:blur(16px);
-      border-radius:18px;margin-bottom:34px;flex-wrap:wrap;
-      box-shadow:0 16px 40px rgba(0,0,0,.35);
-    }
-    .brand{display:flex;align-items:center;gap:12px}
-    .brand img{width:34px;height:34px;border-radius:9px;box-shadow:0 0 18px rgba(14,165,233,.35)}
-    .brand-name{font-weight:900;font-size:16px;direction:ltr;letter-spacing:.6px}
-    .brand-ver{font-size:11.5px;color:var(--bright);background:rgba(14,165,233,.14);border:1px solid rgba(56,189,248,.3);padding:2px 8px;border-radius:999px;direction:ltr;font-weight:700}
-    .nav-links{display:flex;align-items:center;gap:18px;font-size:13.5px;color:var(--muted)}
-    .nav-links a:hover{color:#fff}
-    .live-pill{
-      display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;
-      font-size:12px;font-weight:700;background:rgba(34,197,94,.11);border:1px solid rgba(34,197,94,.38);color:#86EFAC;
-    }
-    .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 2.2s infinite}
+    .container{max-width:1180px;margin:0 auto;padding:44px 24px 72px}
 
-    /* Hero */
-    .hero{
-      position:relative;text-align:center;padding:54px 24px 40px;border-radius:28px;
-      border:1px solid rgba(56,189,248,.18);
-      background:linear-gradient(180deg,rgba(14,22,40,.82) 0%,rgba(8,13,26,.92) 100%);
-      box-shadow:0 30px 90px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);
-      overflow:hidden;margin-bottom:26px;
+    /* Split Hero */
+    .split{display:grid;grid-template-columns:5fr 7fr;gap:40px;align-items:center;padding-bottom:48px;border-bottom:1px solid var(--line)}
+    .ver-line{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:14px;direction:ltr}
+    .ver-dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+    h1{font-size:36px;font-weight:800;line-height:1.18;color:#fff;margin-bottom:14px;letter-spacing:-.3px}
+    .desc{color:var(--muted);font-size:15.5px;margin-bottom:24px}
+    .actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+    .btn-dl{
+      display:inline-flex;align-items:center;gap:9px;background:var(--pink);color:#fff;
+      padding:11px 20px;border-radius:7px;font-weight:700;font-size:14.5px;border:1px solid #F43F5E;
     }
-    .hero-glow{
-      position:absolute;top:-120px;left:50%;transform:translateX(-50%);width:620px;height:280px;
-      background:radial-gradient(ellipse,rgba(14,165,233,.28),transparent 70%);pointer-events:none;
+    .btn-dl:hover{background:#F43F5E}
+    .btn-alt{
+      display:inline-flex;align-items:center;gap:8px;background:var(--panel);color:var(--text);
+      padding:11px 16px;border-radius:7px;font-weight:600;font-size:14px;border:1px solid var(--line2);
     }
-    .hero-icon{
-      width:78px;height:78px;border-radius:20px;margin:0 auto 18px;display:block;
-      box-shadow:0 14px 45px rgba(14,165,233,.35),0 0 0 1px rgba(255,255,255,.12);
-    }
-    .kicker{
-      display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;
-      background:rgba(99,102,241,.16);border:1px solid rgba(129,140,248,.38);
-      color:#C7D2FE;font-size:12.5px;font-weight:700;margin-bottom:18px;direction:ltr;
-    }
-    h1{
-      font-size:clamp(34px,5.2vw,56px);font-weight:900;line-height:1.15;letter-spacing:-.5px;margin-bottom:14px;
-      background:linear-gradient(135deg,#FFFFFF 20%,#7DD3FC 60%,#A5B4FC 100%);
-      -webkit-background-clip:text;background-clip:text;color:transparent;
-    }
-    .lead{font-size:17px;color:#C4D2E8;max-width:680px;margin:0 auto 28px}
-    .cta-row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:26px}
-    .btn{
-      display:inline-flex;align-items:center;justify-content:center;gap:9px;
-      padding:14px 28px;border-radius:14px;font-weight:800;font-size:15px;
-      transition:transform .2s,box-shadow .2s,background .2s;border:1px solid transparent;cursor:pointer;
-    }
-    .btn-primary{
-      background:linear-gradient(135deg,var(--cyan),var(--indigo));color:#fff;
-      box-shadow:0 12px 34px rgba(14,165,233,.38);
-    }
-    .btn-primary:hover{transform:translateY(-2px);box-shadow:0 18px 42px rgba(14,165,233,.50)}
-    .btn-sec{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.15);color:var(--text)}
-    .btn-sec:hover{background:rgba(255,255,255,.1);transform:translateY(-1px)}
+    .btn-alt:hover{border-color:#475B8A;background:var(--panel2)}
 
-    /* SHA bar */
-    .sha-bar{
-      max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-      justify-content:space-between;padding:10px 14px;border-radius:13px;
-      background:rgba(4,7,15,.85);border:1px solid var(--border);direction:ltr;
+    .build-box{
+      background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+      font-size:12.5px;color:var(--muted);direction:ltr;text-align:left;
     }
-    .sha-label{font-size:11px;font-weight:800;color:var(--bright);letter-spacing:.8px}
-    .sha-val{font-family:"Cascadia Mono",Consolas,monospace;font-size:11.5px;color:#BAE6FD;word-break:break-all;flex:1;text-align:left}
-    .copy-btn{
-      border:1px solid rgba(56,189,248,.35);background:rgba(14,165,233,.14);color:#7DD3FC;
-      padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s;
+    .build-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+    .build-row span:last-child{color:var(--text);font-family:Consolas,monospace}
+    .sha-line{
+      margin-top:8px;padding-top:8px;border-top:1px solid var(--line);
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      font-family:Consolas,monospace;font-size:11.5px;color:#7DD3FC;word-break:break-all;
     }
-    .copy-btn:hover{background:rgba(14,165,233,.28);color:#fff}
+    .copy-link{
+      background:transparent;border:1px solid var(--line2);color:var(--text);
+      padding:2px 8px;border-radius:4px;font-size:11px;cursor:pointer;flex-shrink:0;
+    }
+    .copy-link:hover{border-color:var(--cyan)}
 
-    /* Stats */
-    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:44px}
-    .stat{
-      background:rgba(11,18,34,.78);border:1px solid var(--border);border-radius:18px;
-      padding:18px 20px;backdrop-filter:blur(8px);
+    /* Preview stage with subtle Vice horizon */
+    .stage{
+      position:relative;background:linear-gradient(180deg,#0E1528 0%,#1A122B 100%);
+      border:1px solid var(--line2);border-radius:10px;padding:14px 14px 10px;overflow:hidden;
     }
-    .stat-k{font-size:12px;color:var(--muted);margin-bottom:4px}
-    .stat-v{font-size:20px;font-weight:800;direction:ltr;text-align:right;color:#fff}
-    .stat-sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+    .vice-svg{position:absolute;left:0;right:0;bottom:0;height:110px;opacity:.32;pointer-events:none}
+    .stage img{position:relative;z-index:2;width:100%;height:auto;display:block;border-radius:6px;border:1px solid #253354;box-shadow:0 18px 40px rgba(0,0,0,.55)}
 
-    /* Showcase tabs */
-    .sec-head{display:flex;align-items:end;justify-content:space-between;gap:14px;margin:46px 0 18px;flex-wrap:wrap}
-    .sec-head h2{font-size:25px;font-weight:800}
-    .sec-head p{font-size:14px;color:var(--muted)}
-    .tabs{display:inline-flex;gap:6px;padding:5px;border-radius:13px;background:rgba(11,18,34,.9);border:1px solid var(--border);flex-wrap:wrap}
+    /* Screenshot Switcher */
+    .sec{padding-top:44px}
+    .sec-bar{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+    .sec-bar h2{font-size:20px;font-weight:800;color:#fff}
+    .tabs{display:flex;gap:18px;flex-wrap:wrap}
     .tab{
-      border:0;background:transparent;color:var(--muted);padding:8px 16px;border-radius:9px;
-      font-size:13px;font-weight:700;cursor:pointer;transition:.18s;font-family:inherit;
+      background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);
+      padding:6px 2px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;margin-bottom:-11px;
     }
-    .tab.active,.tab:hover{color:#fff}
-    .tab.active{background:linear-gradient(135deg,rgba(14,165,233,.32),rgba(99,102,241,.32));box-shadow:inset 0 0 0 1px rgba(56,189,248,.45)}
-    .frame{
-      border-radius:22px;padding:12px;border:1px solid rgba(56,189,248,.22);
-      background:linear-gradient(180deg,rgba(15,24,46,.9),rgba(7,11,20,.95));
-      box-shadow:0 28px 80px rgba(0,0,0,.55);
-    }
-    .frame img{width:100%;display:block;border-radius:14px;border:1px solid var(--border)}
-    .frame img.hidden{display:none}
-    .frame-cap{padding:12px 6px 4px;text-align:center;font-size:13.5px;color:var(--muted)}
+    .tab:hover{color:#fff}
+    .tab.active{color:#fff;border-bottom-color:var(--pink)}
+    .viewer{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px}
+    .viewer img{width:100%;height:auto;display:block;border-radius:5px;border:1px solid var(--line2)}
+    .viewer img.hidden{display:none}
+    .caption{margin-top:10px;font-size:13px;color:var(--muted)}
 
-    /* Bento */
-    .bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
-    .card{
-      background:rgba(11,18,34,.8);border:1px solid var(--border);border-radius:20px;padding:24px;
-      transition:border-color .2s,transform .2s;
-    }
-    .card:hover{border-color:var(--border-hi);transform:translateY(-2px)}
-    .ic{
-      width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;
-      margin-bottom:14px;background:rgba(14,165,233,.13);border:1px solid rgba(56,189,248,.28);color:var(--bright);
-    }
-    .ic.violet{background:rgba(99,102,241,.14);border-color:rgba(129,140,248,.32);color:#A5B4FC}
-    .ic.green{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.3);color:#86EFAC}
-    .card h3{font-size:17px;font-weight:800;margin-bottom:6px}
-    .card p{font-size:13.5px;color:var(--muted)}
+    /* Technical Specs Tables */
+    .specs{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:18px}
+    .spec-box{background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+    .spec-head{padding:12px 16px;background:var(--panel2);border-bottom:1px solid var(--line);font-weight:700;font-size:14px;color:#fff}
+    table{width:100%;border-collapse:collapse;font-size:13.5px}
+    td{padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+    tr:last-child td{border-bottom:0}
+    td.k{color:var(--muted);width:38%;font-weight:600}
+    td.v{color:var(--text);direction:ltr;text-align:left;font-family:"Segoe UI",sans-serif}
+    html[dir="rtl"] td.v{text-align:right}
 
-    /* Steps */
-    .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-    .step{background:rgba(11,18,34,.68);border:1px solid var(--border);border-radius:18px;padding:20px;display:flex;gap:14px;align-items:flex-start}
-    .step-n{
-      min-width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
-      font-weight:900;background:linear-gradient(135deg,var(--cyan),var(--indigo));color:#fff;font-size:14px;
-    }
-    .step h4{font-size:15px;margin-bottom:3px}
-    .step p{font-size:13px;color:var(--muted)}
-
-    /* Footer */
     footer{
-      margin-top:64px;padding:24px 0 0;border-top:1px solid var(--border);
-      display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;font-size:13px;color:var(--dim);
+      margin-top:56px;padding-top:20px;border-top:1px solid var(--line);
+      display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--dim);
     }
-    footer a{color:var(--bright);margin-right:14px}
-    footer a:hover{text-decoration:underline}
-    @media(max-width:640px){.hero{padding:36px 18px 28px}.nav-links{display:none}}
+    footer a{color:var(--muted);margin:0 8px}
+    footer a:hover{color:#fff}
+
+    [data-en]{display:none}
+    html[lang="en"] [data-ar]{display:none}
+    html[lang="en"] [data-en]{display:inline}
+    html[lang="en"] div[data-en],html[lang="en"] p[data-en],html[lang="en"] h1[data-en],html[lang="en"] h2[data-en]{display:block}
+    html[lang="ar"] div[data-ar],html[lang="ar"] p[data-ar],html[lang="ar"] h1[data-ar],html[lang="ar"] h2[data-ar]{display:block}
+
+    @media(max-width:900px){.split,.specs{grid-template-columns:1fr}.menu{display:none}}
   </style>
 </head>
 <body>
-  <div class="bg-fx"></div>
-  <div class="bg-grid"></div>
-  <div class="wrap">
-    <nav class="nav">
+  <div class="top-rule"></div>
+  <header class="bar">
+    <div class="bar-in">
       <div class="brand">
-        <img src="${rawBase}/icon.png" alt="FRD Logo" />
-        <span class="brand-name">FRD ENGINE</span>
-        <span class="brand-ver">v${version}</span>
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <defs>
+            <linearGradient id="vsun" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FFD166"/>
+              <stop offset="100%" stop-color="#E11D74"/>
+            </linearGradient>
+          </defs>
+          <rect width="40" height="40" rx="9" fill="#14132B" stroke="#2D2654"/>
+          <circle cx="20" cy="19" r="11.5" fill="url(#vsun)"/>
+          <rect x="6" y="22.5" width="28" height="1.5" fill="#14132B"/>
+          <rect x="6" y="25.5" width="28" height="1.8" fill="#14132B"/>
+          <rect x="6" y="28.4" width="28" height="2.2" fill="#14132B"/>
+          <path fill="#070914" d="M17 35C17.5 28 19 22 21 16.5L23 17C21.3 22.8 20.2 28.8 20 35ZM21.8 16.8C17 13.2 11.5 14 8.5 17C12.5 16 17 16.3 21 18ZM22 16.4C18.5 10.6 13.5 9.5 10 11C14 11.3 18 13 21.4 17ZM22.4 16.4C23 10.3 27.5 8.5 31.6 10.2C27.8 10.8 24.5 12.8 22.6 17ZM22.6 17C27 13.3 32.5 14 35 17.2C31 16 26.8 16.3 22.5 18Z"/>
+          <rect x="3" y="34" width="34" height="1.8" fill="#00D4FF"/>
+        </svg>
+        <span class="brand-title">FRD ENGINE</span>
+        <span class="brand-sub">VICE</span>
       </div>
-      <div class="nav-links">
-        <a href="#preview">واجهة التطبيق</a>
-        <a href="#security">الحماية</a>
-        <a href="#start">طريقة التشغيل</a>
+      <nav class="menu">
+        <a href="#screens"><span data-ar>واجهة التطبيق</span><span data-en>Screenshots</span></a>
+        <a href="#specs"><span data-ar>المواصفات والحماية</span><span data-en>Specifications</span></a>
         <a href="${repoUrl}" target="_blank" rel="noopener">GitHub</a>
-      </div>
-      <div class="live-pill"><span class="dot"></span>متصل الآن · Cloudflare Edge</div>
-    </nav>
+        <a href="/v1/manifest.json" target="_blank" rel="noopener">Manifest</a>
+      </nav>
+      <button class="lang-btn" type="button" id="langBtn">${defaultEn ? "العربية" : "English"}</button>
+    </div>
+  </header>
 
-    <section class="hero">
-      <div class="hero-glow"></div>
-      <img class="hero-icon" src="${rawBase}/icon.png" alt="FRD Engine Icon" />
-      <div class="kicker">VODKA 0.9.0 Core • Signed RSA-3072 • Release v${version}</div>
-      <h1>تجربة تحكم وتحديثات بمستوى آخر</h1>
-      <p class="lead">${notes}</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="${downloadUrl}">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          تحميل FRD.exe (v${version})
-        </a>
-        <a class="btn btn-sec" href="${repoUrl}" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          مستودع GitHub
-        </a>
-        <a class="btn btn-sec" href="/v1/manifest.json" target="_blank" rel="noopener">بيان التوقيع JSON</a>
+  <main class="container">
+    <section class="split">
+      <div>
+        <div class="ver-line">
+          <span class="ver-dot"></span>
+          <span>Release v${version} &middot; VODKA 0.9.0 Core &middot; Windows x64</span>
+        </div>
+        <h1 data-ar>FRD Engine — إصدار فاي ستي</h1>
+        <h1 data-en>FRD Engine — Vice Edition</h1>
+        <p class="desc" data-ar>
+          تطبيق سطح مكتب أصلي لنظام ويندوز 64-بت لإدارة وتشغيل نواة التوافق VODKA 0.9.0، مزوّد بواجهة ثنائية اللغة (عربي / إنجليزي)، بروفايلات أداء جاهزة لـ DLSS 4 و Frame Generation، ونظام تحديث رسمي مغلق وموقّع رقمياً بـ RSA-3072.
+        </p>
+        <p class="desc" data-en>
+          Native 64-bit Windows frontend for the VODKA 0.9.0 runtime. Features instant Arabic/English UI switching, pre-tuned DLSS 4 &amp; Frame Generation profiles, SHA-256 runtime verification, and a locked RSA-3072 signed update channel.
+        </p>
+
+        <div class="actions">
+          <a class="btn-dl" href="${downloadUrl}">
+            <span>&#8595;</span>
+            <span data-ar>تحميل FRD.exe (v${version})</span>
+            <span data-en>Download FRD.exe (v${version})</span>
+          </a>
+          <a class="btn-alt" href="${repoUrl}" target="_blank" rel="noopener">GitHub</a>
+          <a class="btn-alt" href="/v1/manifest.json" target="_blank" rel="noopener">manifest.json</a>
+        </div>
+
+        <div class="build-box">
+          <div class="build-row"><span>Version</span><span>${version} (VODKA 0.9.0)</span></div>
+          <div class="build-row"><span>Published</span><span>${publishedDate}</span></div>
+          <div class="build-row"><span>Binary Size</span><span>${fileSize}</span></div>
+          <div class="build-row"><span>Signing Key</span><span>RSA-3072 (${keyId})</span></div>
+          ${sha256 ? `<div class="sha-line">
+            <span id="shaVal">SHA256: ${sha256}</span>
+            <button class="copy-link" type="button" id="copyBtn">Copy</button>
+          </div>` : ""}
+        </div>
       </div>
-      ${sha256 ? `<div class="sha-bar">
-        <span class="sha-label">SHA-256</span>
-        <span class="sha-val" id="shaText">${sha256}</span>
-        <button class="copy-btn" type="button" id="copySha">نسخ البصمة</button>
-      </div>` : ""}
+
+      <div class="stage">
+        <svg class="vice-svg" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+          <path fill="#070A14" d="M0,95 L45,95 L45,68 L72,68 L72,95 L98,95 L98,52 L130,52 L130,95 L440,95 L440,60 L472,60 L472,42 L502,42 L502,95 L535,95 L535,70 L565,70 L565,95 L600,95 L600,120 L0,120 Z"/>
+          <line x1="0" y1="95" x2="600" y2="95" stroke="#00D4FF" stroke-width="1.5" opacity="0.7"/>
+        </svg>
+        <img src="${rawBase}/home.png" alt="FRD Engine Desktop Interface" />
+      </div>
     </section>
 
-    <div class="stats">
-      <div class="stat"><div class="stat-k">الإصدار الحالي</div><div class="stat-v">v${version}</div><div class="stat-sub">تاريخ النشر: ${publishedDate}</div></div>
-      <div class="stat"><div class="stat-k">نواة المحرك</div><div class="stat-v">VODKA 0.9.0</div><div class="stat-sub">33 مظللاً محدّثاً + Frame Pacing</div></div>
-      <div class="stat"><div class="stat-k">حجم التطبيق</div><div class="stat-v">${fileSize}</div><div class="stat-sub">ملف مستقل x64 لنظام Windows</div></div>
-      <div class="stat"><div class="stat-k">التوقيع الرقمي</div><div class="stat-v">RSA-3072</div><div class="stat-sub">مفتاح موثق: ${keyId}</div></div>
-    </div>
+    <section class="sec" id="screens">
+      <div class="sec-bar">
+        <h2 data-ar>معاينة الواجهة (عربي / إنجليزي)</h2>
+        <h2 data-en>Interface Preview (Arabic &amp; English)</h2>
+        <div class="tabs">
+          <button class="tab active" type="button" data-tab="home"><span data-ar>الرئيسية (عربي)</span><span data-en>Home (Arabic)</span></button>
+          <button class="tab" type="button" data-tab="home-en"><span data-ar>الرئيسية (English)</span><span data-en>Home (English)</span></button>
+          <button class="tab" type="button" data-tab="graphics"><span data-ar>الرسوميات والأداء</span><span data-en>Graphics &amp; DLSS 4</span></button>
+          <button class="tab" type="button" data-tab="updates"><span data-ar>التحديثات المقفلة</span><span data-en>Locked Updater</span></button>
+        </div>
+      </div>
+      <div class="viewer">
+        <img id="img-home" src="${rawBase}/home.png" alt="FRD Home Arabic" />
+        <img id="img-home-en" class="hidden" src="${rawBase}/home-en.png" alt="FRD Home English" loading="lazy" />
+        <img id="img-graphics" class="hidden" src="${rawBase}/graphics.png" alt="FRD Graphics" loading="lazy" />
+        <img id="img-updates" class="hidden" src="${rawBase}/updates.png" alt="FRD Locked Updates" loading="lazy" />
+        <p class="caption" data-ar>تبديل فوري بين العربية والإنجليزية من الشريط العلوي، مع واجهة تحديثات مغلقة ضد تغيير الروابط أو العبث.</p>
+        <p class="caption" data-en>Instant Arabic/English toggle in the title bar, with a hard-pinned update channel and locked configuration inputs.</p>
+      </div>
+    </section>
 
-    <div id="preview">
-      <div class="sec-head">
-        <div>
-          <h2>استعرض واجهة FRD Engine</h2>
-          <p>لقطات حقيقية من داخل التطبيق — بدّل بين الصفحات بالأسفل.</p>
+    <section class="sec" id="specs">
+      <div class="sec-bar">
+        <h2 data-ar>المواصفات التقنية وبنية الحماية</h2>
+        <h2 data-en>Technical &amp; Security Architecture</h2>
+      </div>
+      <div class="specs">
+        <div class="spec-box">
+          <div class="spec-head"><span data-ar>المحرك والرسوميات</span><span data-en>Runtime &amp; Graphics</span></div>
+          <table>
+            <tr><td class="k">Core Runtime</td><td class="v">VODKA 0.9.0 (64-bit Xbox Series layer)</td></tr>
+            <tr><td class="k">Direct3D</td><td class="v">Agility SDK 1.620.2 (SM 6.6 + Enhanced Barriers)</td></tr>
+            <tr><td class="k">Upscaling &amp; FG</td><td class="v">DLSS 310.9.16 (Preset K) + Streamline 2.14.16 (2x–4x)</td></tr>
+            <tr><td class="k">Frame Pacing</td><td class="v">Smooth Frame Pacer + High-Res Waitable Timer</td></tr>
+            <tr><td class="k">Localization</td><td class="v">Bilingual Native WPF (Arabic RTL + English LTR)</td></tr>
+          </table>
         </div>
-        <div class="tabs" role="tablist">
-          <button class="tab active" type="button" data-shot="home">الرئيسية</button>
-          <button class="tab" type="button" data-shot="graphics">الرسوميات والأداء</button>
-          <button class="tab" type="button" data-shot="updates">التحديثات وحول FRD</button>
+        <div class="spec-box">
+          <div class="spec-head"><span data-ar>أمن التحديثات وسلامة الملفات</span><span data-en>Update Integrity &amp; Lockdown</span></div>
+          <table>
+            <tr><td class="k">Digital Signature</td><td class="v">RSA-3072 / SHA-256 canonical manifest verification</td></tr>
+            <tr><td class="k">Endpoint Lock</td><td class="v">Hard-compiled HTTPS URL (non-editable in UI &amp; config)</td></tr>
+            <tr><td class="k">File Integrity</td><td class="v">Pre-install &amp; post-copy SHA-256 + byte-size check</td></tr>
+            <tr><td class="k">Fault Recovery</td><td class="v">Timestamped Engine\backups snapshot + auto-rollback</td></tr>
+            <tr><td class="k">Input Protection</td><td class="v">Read-only paths &amp; structured presets (no raw text edits)</td></tr>
+          </table>
         </div>
       </div>
-      <div class="frame">
-        <img id="shot-home" src="${rawBase}/home.png" alt="واجهة الرئيسية في FRD Engine" />
-        <img id="shot-graphics" class="hidden" src="${rawBase}/graphics.png" alt="واجهة الرسوميات والأداء" />
-        <img id="shot-updates" class="hidden" src="${rawBase}/updates.png" alt="واجهة التحديثات الموقّعة" />
-        <div class="frame-cap" id="shotCap">الرئيسية — قراءة حية للعتاد والمكتبات، اختيار البروفايل، وشارة تحديث تلقائية في الشريط العلوي.</div>
-      </div>
-    </div>
-
-    <div id="security">
-      <div class="sec-head">
-        <div>
-          <h2>حماية متعددة الطبقات بدون أي تعقيد</h2>
-          <p>التطبيق يثبّت رابط التحديث الرسمي داخلياً ويرفض أي عبث أو ملف غير موقّع.</p>
-        </div>
-      </div>
-      <div class="bento">
-        <div class="card">
-          <div class="ic green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3>توقيع رقمي RSA-3072</h3>
-          <p>يرفض FRD.exe أي تحديث لا يطابق المفتاح العام المدمج — والمفتاح الخاص يبقى خارج المستودع تماماً.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-          <h3>رابط رسمي محمي ومغلق</h3>
-          <p>واجهة التحديث تعرض زر «التحقق من التحديثات» فقط دون إمكانية تعديل الرابط، منعاً للروابط المزيفة.</p>
-        </div>
-        <div class="card">
-          <div class="ic violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
-          <h3>فحص SHA-256 + رجوع تلقائي</h3>
-          <p>يُفحص حجم وبصمة كل ملف قبل النسخ وبعده مع حفظ نسخة احتياطية والرجوع تلقائياً عند أي خطأ.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-          <h3>أداء VODKA 0.9.0</h3>
-          <p>تنظيم الإطارات السلس، مؤقت إطارات عالي الدقة، إصلاح المطر والسماء، و33 مظللاً محسّناً.</p>
-        </div>
-      </div>
-    </div>
-
-    <div id="start">
-      <div class="sec-head">
-        <div>
-          <h2>ابدأ خلال دقيقة واحدة</h2>
-          <p>بدون تثبيت معقد — تشغيل فوري ومحمول.</p>
-        </div>
-      </div>
-      <div class="steps">
-        <div class="step"><div class="step-n">1</div><div><h4>حمّل FRD.exe</h4><p>اضغط زر التحميل بالأعلى وتحقق من بصمة SHA-256 إن أحببت.</p></div></div>
-        <div class="step"><div class="step-n">2</div><div><h4>افتح التطبيق واختر مجلد اللعبة</h4><p>يُحدّث تلقائياً مكتبات التشغيل ويفحص التحديثات بالخلفية.</p></div></div>
-        <div class="step"><div class="step-n">3</div><div><h4>اختر البروفايل واضغط تشغيل</h4><p>استمتع بـ DLSS 4 وSmooth Frame Pacing مع تحكم كامل بالعربية.</p></div></div>
-      </div>
-    </div>
+    </section>
 
     <footer>
-      <span>Copyright © 2026 <strong style="color:var(--text)">${owner}</strong> — FRD Engine (GPL-3.0-or-later)</span>
+      <span>Copyright &copy; 2026 ${owner} &middot; GPL-3.0-or-later</span>
       <div>
         <a href="${repoUrl}" target="_blank" rel="noopener">GitHub</a>
         <a href="/health">/health</a>
         <a href="/v1/manifest.json">/v1/manifest.json</a>
       </div>
     </footer>
-  </div>
+  </main>
 
   <script>
     (function(){
-      var caps={
-        home:"الرئيسية — قراءة حية للعتاد والمكتبات، اختيار البروفايل، وشارة تحديث تلقائية في الشريط العلوي.",
-        graphics:"الرسوميات والأداء — تحكم كامل بـ DLSS 4 وتوليد الإطارات وSmooth Frame Pacing وإصلاح المطر.",
-        updates:"التحديثات وحول FRD — زر نظيف للتحقق من التحديثات فقط بدون أي تعديل للروابط."
-      };
-      var tabs=document.querySelectorAll(".tab");
-      for(var i=0;i<tabs.length;i++){
-        tabs[i].addEventListener("click",function(){
-          var key=this.getAttribute("data-shot");
-          for(var j=0;j<tabs.length;j++) tabs[j].classList.remove("active");
-          this.classList.add("active");
-          ["home","graphics","updates"].forEach(function(k){
-            var el=document.getElementById("shot-"+k);
-            if(el) el.classList.toggle("hidden",k!==key);
-          });
-          var cap=document.getElementById("shotCap");
-          if(cap&&caps[key]) cap.textContent=caps[key];
+      var html=document.documentElement;
+      var langBtn=document.getElementById("langBtn");
+      if(langBtn){
+        langBtn.addEventListener("click",function(){
+          var toEn=html.getAttribute("lang")!=="en";
+          html.setAttribute("lang",toEn?"en":"ar");
+          html.setAttribute("dir",toEn?"ltr":"rtl");
+          langBtn.textContent=toEn?"العربية":"English";
         });
       }
-      var btn=document.getElementById("copySha");
-      if(btn){
-        btn.addEventListener("click",function(){
-          var txt=document.getElementById("shaText").textContent;
-          if(navigator.clipboard){navigator.clipboard.writeText(txt).then(function(){btn.textContent="تم النسخ ✓";setTimeout(function(){btn.textContent="نسخ البصمة"},1800)})}
+      var tabs=document.querySelectorAll(".tab");
+      var keys=["home","home-en","graphics","updates"];
+      for(var i=0;i<tabs.length;i++){
+        tabs[i].addEventListener("click",function(){
+          var t=this.getAttribute("data-tab");
+          for(var j=0;j<tabs.length;j++) tabs[j].classList.remove("active");
+          this.classList.add("active");
+          for(var k=0;k<keys.length;k++){
+            var el=document.getElementById("img-"+keys[k]);
+            if(el) el.classList.toggle("hidden",keys[k]!==t);
+          }
+        });
+      }
+      var copyBtn=document.getElementById("copyBtn");
+      if(copyBtn){
+        copyBtn.addEventListener("click",function(){
+          var raw=(document.getElementById("shaVal").textContent||"").replace("SHA256: ","").trim();
+          if(navigator.clipboard){
+            navigator.clipboard.writeText(raw).then(function(){
+              copyBtn.textContent="Copied";
+              setTimeout(function(){copyBtn.textContent="Copy"},1600);
+            });
+          }
         });
       }
     })();
@@ -540,7 +503,7 @@ async function handleDownload(tag: string, filename: string, env: WorkerEnv): Pr
     return jsonResponse({ error: "Invalid tag or filename." }, 400);
   }
   const upstreamUrl = `https://github.com/${env.ALLOWED_REPO_SLUG}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(filename)}`;
-  const upstream = await fetch(upstreamUrl, { headers: { "User-Agent": "FRD-Update-Server/1.0" }, redirect: "follow" });
+  const upstream = await fetch(upstreamUrl, { headers: { "User-Agent": "FRD-Update-Server/1.5" }, redirect: "follow" });
   if (!upstream.ok || !upstream.body) {
     logEvent("warn", "release_fetch_failed", { tag, filename, status: upstream.status });
     return jsonResponse({ error: "Release asset not found." }, upstream.status === 404 ? 404 : 502);
@@ -576,7 +539,7 @@ export default {
       const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
       if (!isLocal && url.protocol !== "https:") return jsonResponse({ error: "HTTPS is required." }, 426);
       if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/") {
-        return await handleLandingPage(env, url.origin);
+        return await handleLandingPage(request, env, url.origin);
       }
       if (request.method === "GET" && url.pathname === "/health") {
         return jsonResponse({ ok: true, service: "frd-update-server", storage: "kv+github-releases", app: env.APP_NAME, owner: env.OWNER_NAME, repo: env.ALLOWED_REPO });

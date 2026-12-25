@@ -1,69 +1,65 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" alt="FRD Engine" width="92" />
+<img src="docs/assets/icon.png" alt="FRD Engine" width="88" />
 
-# FRD Engine
+# FRD Engine — Vice Edition (`v1.5.0`)
 
-**واجهة تحكم وأداء عربية أصلية مبنية على محرك VODKA 0.9.0 مع تحديثات موقّعة رقمياً عبر Cloudflare**
+**تطبيق تحكم وتشغيل ثنائي اللغة (عربي / إنجليزي) لنواة VODKA 0.9.0 مع تحديثات موقّعة رقمياً عبر Cloudflare**  
+**Bilingual (Arabic / English) Windows x64 Launcher & Control Center for VODKA 0.9.0**
 
-[![Version](https://img.shields.io/badge/version-1.4.3-0EA5E9?style=for-the-badge)](https://frd-update-server.orde-eter-ot.workers.dev)
-[![Core](https://img.shields.io/badge/core-VODKA%200.9.0-6366F1?style=for-the-badge)](https://github.com/vdovvt32-hub/FRD)
-[![Security](https://img.shields.io/badge/updates-RSA--3072%20%2B%20SHA--256-22C55E?style=for-the-badge)](#الأمان-وحماية-التحديثات)
-[![License](https://img.shields.io/badge/license-GPL--3.0-94A3B8?style=for-the-badge)](LICENSE)
+[![Version](https://img.shields.io/badge/release-v1.5.0-E11D74?style=flat-square)](https://frd-update-server.orde-eter-ot.workers.dev)
+[![Core](https://img.shields.io/badge/runtime-VODKA%200.9.0-0EA5E9?style=flat-square)](https://github.com/vdovvt32-hub/FRD)
+[![Signature](https://img.shields.io/badge/signed-RSA--3072%20%2B%20SHA--256-22C55E?style=flat-square)](#أمن-التحديثات-وحماية-التطبيق)
+[![License](https://img.shields.io/badge/license-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
-[**🌐 الموقع الرسمي الحيّ**](https://frd-update-server.orde-eter-ot.workers.dev) · [**⬇ تحميل أحدث إصدار**](https://frd-update-server.orde-eter-ot.workers.dev/v1/download/v1.4.3/FRD.exe) · [**🔐 بيان التحديث الموقّع**](https://frd-update-server.orde-eter-ot.workers.dev/v1/manifest.json)
+[**الموقع الرسمي / Official Site**](https://frd-update-server.orde-eter-ot.workers.dev) · [**تحميل FRD.exe / Download**](https://frd-update-server.orde-eter-ot.workers.dev/v1/download/v1.5.0/FRD.exe) · [**بيان التوقيع / Manifest**](https://frd-update-server.orde-eter-ot.workers.dev/v1/manifest.json)
 
-> **Copyright © 2026 Forde_Reter ([vdovvt32-hub](https://github.com/vdovvt32-hub))**
+**Copyright © 2026 Forde_Reter ([vdovvt32-hub](https://github.com/vdovvt32-hub))**
 
 </div>
 
 ---
 
-## لقطات من التطبيق
+## واجهة التطبيق / Application Screenshots
 
-| الرئيسية واللعب | الرسوميات والأداء (VODKA 0.9.0) | التحديثات وحول FRD |
-| :---: | :---: | :---: |
-| ![الرئيسية](docs/assets/home.png) | ![الرسوميات](docs/assets/graphics.png) | ![التحديثات](docs/assets/updates.png) |
+| الواجهة العربية (RTL) | English Interface (LTR) |
+| :---: | :---: |
+| ![Home Arabic](docs/assets/home.png) | ![Home English](docs/assets/home-en.png) |
 
----
-
-## المزايا الرئيسية
-
-| القسم | الوصف |
-| :--- | :--- |
-| **محرك VODKA 0.9.0** | تنظيم الإطارات السلس (`LARP_FRAME_PACING`), مؤقت إطارات عالي الدقة (`LARP_FRAME_WAITABLE_TIMER`), إصلاح المطر والسماء (`LARP_RAIN_FIX`), وتحديث 33 مظللاً. |
-| **فحص تحديثات حيّ داخل الواجهة** | شارة تحديثات تفاعلية في الشريط العلوي تفحص سيرفر Cloudflare تلقائياً عند فتح التطبيق، مع زر تثبيت آمن بضغطة واحدة. |
-| **أداء و DLSS 4** | تحكم كامل بـ DLSS 4 / Frame Generation (2x–4x) / Reflex 2 / DLDSR مع 3 بروفايلات جاهزة في `Profiles/`. |
-| **توثيق مكتبات التشغيل** | فحص وتحميل تلقائي لمكتبات `D3D12 Agility SDK` و`DLSS` و`Streamline` و`Reflex 2` مع تحقق `SHA-256`. |
-| **استوديو الهندسة العكسية** | فحص ملفات `PE64`، حساب إنتروبيا الأقسام، دوال `.pdata`، وحاويات المظللات. |
+| الرسوميات والأداء (DLSS 4 + VODKA 0.9.0) | نظام التحديث المغلق والموقّع |
+| :---: | :---: |
+| ![Graphics](docs/assets/graphics.png) | ![Locked Updater](docs/assets/updates.png) |
 
 ---
 
-## الأمان وحماية التحديثات
+## أبرز المزايا / Key Capabilities
 
-- **HTTPS / TLS 1.2+ إلزامي** مع `HSTS` وترويسات حماية (`CSP`, `nosniff`, `DENY`).
-- **توقيع رقمي `RSA-3072` (`SHA-256`)** مدمج داخل [`FrdUpdater.cs`](SDK/frd-desktop-app/FrdUpdater.cs) — يرفض `FRD.exe` أي تحديث غير موقّع بالمفتاح الخاص للمالك.
-- **تحقق `SHA-256` وحجم الملف** قبل الاستبدال وبعده، مع نسخة احتياطية ورجوع تلقائي (**Rollback**) عند أي خطأ.
-- **نقطة الإدارة على Cloudflare** محمية بـ `ADMIN_TOKEN` بمقارنة ثابتة الزمن (`timingSafeEqual`)، ومفاتيح التوقيع الخاصة **لا تُرفع أبداً** إلى GitHub.
+- **ثنائي اللغة بالكامل (`العربية` / `English`):** تبديل لحظي لاتجاه الواجهة (`RTL` / `LTR`) وجميع القوائم والأدوات من الشريط العلوي بدون إعادة تشغيل.
+- **هوية بصرية مستوحاة من فاي ستي (Vice Edition):** رسوميات متجهية أصلية (`WPF Vector Paths`) لأفق الغروب ونخيل ميامي بدقة كاملة على جميع الشاشات.
+- **واجهة مقفلة ومحمية ضد العبث:** لا توجد حقول روابط قابلة للتعديل أو الحذف ولا محررات نصية خام؛ رابط التحديث الرسمي مدمج ومقفل داخلياً، ومسار اللعبة والأزرار تُضبط عبر قوائم وأزرار آمنة فقط.
+- **نواة `VODKA 0.9.0` المحدّثة:** تنظيم الإطارات السلس (`LARP_FRAME_PACING`)، مؤقت إطارات عالي الدقة (`LARP_FRAME_WAITABLE_TIMER`)، إصلاح المطر والسماء (`LARP_RAIN_FIX`)، و33 مظللاً محسّناً.
+- **فحص وتوثيق المكتبات (`SHA-256`):** تحقق تلقائي من `Direct3D 12 Agility SDK 1.620.2` و`DLSS 310.9.16` و`Streamline 2.14.16` و`Reflex 2`.
 
 ---
 
-## البناء والتشغيل المحلي
+## أمن التحديثات وحماية التطبيق
+
+- **رابط رسمي مقفل (`Hard-Pinned HTTPS`):** مدمج كقيمة ثابتة داخل [`FrdUpdater.cs`](SDK/frd-desktop-app/FrdUpdater.cs) ولا يقرأ أي رابط خارجي من ملفات الإعدادات.
+- **توقيع رقمي `RSA-3072` (`SHA-256`):** يرفض `FRD.exe` أي تحديث لا يطابق المفتاح العام المدمج؛ والمفتاح الخاص محفوظ خارج المستودع تماماً.
+- **تحقق مزدوج + رجوع تلقائي (`Rollback`):** فحص حجم الملف وبصمة `SHA-256` قبل النسخ وبعده مع حفظ نسخة احتياطية في `Engine\backups`.
+
+---
+
+## البناء المحلي / Local Build
 
 ```powershell
-# بناء FRD.exe باستخدام مترجم .NET Framework المدمج في ويندوز
 powershell -ExecutionPolicy Bypass -File .\scripts\build-frd.ps1
-
-# فحص ذاتي للتطبيق والمكتبات
 .\FRD.exe --selftest
 ```
 
-لنشر تحديث جديد موقّع على سيرفر Cloudflare، راجع [`update-server/README.md`](update-server/README.md).
-
 ---
 
-## حقوق الملكية والتراخيص
+## الحقوق والتراخيص / Copyright & Licensing
 
-- **تطويرات وإضافات FRD Engine:** Copyright © 2026 **Forde_Reter** ([vdovvt32-hub](https://github.com/vdovvt32-hub)).
-- **المحرك الأساسي (`SDK/`):** مبني على مشروع **VODKA 0.9.0** (المشتق من `larp`) المرخّص بموجب **GPL-3.0-or-later**. راجع [`LICENSE`](LICENSE) و[`NOTICE`](NOTICE).
-- **ملاحظة قانونية:** لا يحتوي هذا المستودع على أي ملفات ألعاب أو مفاتيح خاصة أو مكتبات NVIDIA/Microsoft الثنائية.
+- **FRD Engine UI, Updater & Tooling:** Copyright © 2026 **Forde_Reter** ([vdovvt32-hub](https://github.com/vdovvt32-hub)).
+- **Compatibility Runtime (`SDK/`):** Based on **VODKA 0.9.0** (`larp`), licensed under **GPL-3.0-or-later**. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

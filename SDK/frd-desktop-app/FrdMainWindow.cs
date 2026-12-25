@@ -18,12 +18,12 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("FRD Engine")]
-[assembly: AssemblyDescription("FRD Engine — Control Center & Signed Cloudflare Updater")]
+[assembly: AssemblyDescription("FRD Engine — Bilingual Control Center & Signed Updater")]
 [assembly: AssemblyCompany("Forde_Reter")]
 [assembly: AssemblyProduct("FRD Engine")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Forde_Reter (vdovvt32-hub)")]
-[assembly: AssemblyVersion("1.4.3.0")]
-[assembly: AssemblyFileVersion("1.4.3.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace FrdApp
 {
@@ -47,7 +47,9 @@ namespace FrdApp
 
     public class FrdMainWindow : Window
     {
-        public const string AppVersion = "1.4.3";
+        public const string AppVersion = "1.5.0";
+        private const string OfficialSiteUrl = "https://frd-update-server.orde-eter-ot.workers.dev";
+        private const string OfficialRepoUrl = "https://github.com/vdovvt32-hub/FRD";
         private const string IconFont = "Segoe MDL2 Assets";
 
         private FrdConfig _cfg;
@@ -56,10 +58,15 @@ namespace FrdApp
         private FrdNative.DEVMODEW _originalDisplay;
         private bool _loading;
         private bool[] _runtimeOk;
+        private bool? _lastUpdateAvail;
+        private UpdateManifest _pendingUpdate;
+        private int _selectedTabIndex;
+        private string _consoleHistory = "";
 
         // Shell
         private Border _outer;
         private Button _btnMax;
+        private Button _btnLang;
         private TextBlock _pageTitle;
         private Border _runtimePill;
         private TextBlock _runtimePillText;
@@ -101,10 +108,9 @@ namespace FrdApp
         private ComboBox _cmbSubrender, _cmbThinThreads, _cmbDstorageGb;
         private CheckBox _chkMotionBlur, _chkHeatHaze, _chkPerfOverlay, _chkFramePacing, _chkRainFix;
 
-        // Controls
-        private ComboBox _cmbDsInput, _cmbDsTriggers;
-        private CheckBox _chkDsHaptics;
-        private TextBox _txtBindingsEditor;
+        // Controls (locked structured presets — no raw text editing)
+        private ComboBox _cmbDsInput, _cmbDsTriggers, _cmbMouseSens;
+        private CheckBox _chkDsHaptics, _chkMenuMouse, _chkKeyboardDriving;
 
         // Other pages
         private StackPanel _modsListPanel;
@@ -114,27 +120,38 @@ namespace FrdApp
         private TextBox _txtReOutput;
         private TextBox _txtConsole;
 
-        // Updates & About
+        // Updates & About (strictly locked — no editable URLs)
         private TextBlock _lblUpdateStatus;
         private TextBlock _lblUpdateNotes;
         private Button _btnInstallUpdate;
-        private UpdateManifest _pendingUpdate;
 
-        // Palette
-        private static readonly SolidColorBrush BgMain = B("#070B14");
-        private static readonly SolidColorBrush BgSidebar = B("#0A1020");
-        private static readonly SolidColorBrush BgCard = B("#0E1628");
-        private static readonly SolidColorBrush BgRow = B("#0A1120");
-        private static readonly SolidColorBrush BorderSubtle = B("#1A2741");
+        // Palette — Midnight Studio + Vice City Dusk Accents
+        private static readonly SolidColorBrush BgMain = B("#060913");
+        private static readonly SolidColorBrush BgSidebar = B("#090E1D");
+        private static readonly SolidColorBrush BgCard = B("#0D1426");
+        private static readonly SolidColorBrush BgRow = B("#090F1E");
+        private static readonly SolidColorBrush BorderSubtle = B("#1B2847");
         private static readonly SolidColorBrush AccentCyan = B("#0EA5E9");
         private static readonly SolidColorBrush AccentBright = B("#38BDF8");
+        private static readonly SolidColorBrush VicePink = B("#FF2E93");
+        private static readonly SolidColorBrush ViceCoral = B("#FF7A45");
         private static readonly SolidColorBrush AccentViolet = B("#818CF8");
         private static readonly SolidColorBrush TextPrimary = B("#F1F5F9");
-        private static readonly SolidColorBrush TextMuted = B("#8B9BB4");
-        private static readonly SolidColorBrush TextDim = B("#5D6E8A");
+        private static readonly SolidColorBrush TextMuted = B("#94A3B8");
+        private static readonly SolidColorBrush TextDim = B("#64748B");
         private static readonly SolidColorBrush OkGreen = B("#22C55E");
         private static readonly SolidColorBrush WarnAmber = B("#F59E0B");
         private static readonly SolidColorBrush DangerRed = B("#EF4444");
+
+        private bool IsAr
+        {
+            get { return _cfg == null || !string.Equals(_cfg.UiLanguage, "en", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        private string T(string ar, string en)
+        {
+            return IsAr ? ar : en;
+        }
 
         private static SolidColorBrush B(string hex)
         {
@@ -165,23 +182,22 @@ namespace FrdApp
             FrdNative.PinHighPerfGpu();
 
             Title = "FRD Engine";
-            Width = 1200;
-            Height = 800;
-            MinWidth = 1020;
-            MinHeight = 680;
+            Width = 1220;
+            Height = 810;
+            MinWidth = 1040;
+            MinHeight = 690;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.SingleBorderWindow;
             ResizeMode = ResizeMode.CanResize;
             Background = BgMain;
             Foreground = TextPrimary;
-            FlowDirection = FlowDirection.RightToLeft;
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
             NumberSubstitution.SetSubstitution(this, NumberSubstitutionMethod.European);
 
             WindowChrome chrome = new WindowChrome();
-            chrome.CaptionHeight = 48;
+            chrome.CaptionHeight = 52;
             chrome.ResizeBorderThickness = new Thickness(6);
             chrome.GlassFrameThickness = new Thickness(0);
             chrome.CornerRadius = new CornerRadius(0);
@@ -189,6 +205,39 @@ namespace FrdApp
             WindowChrome.SetWindowChrome(this, chrome);
 
             LoadWindowIcon();
+            RebuildAllUi(0);
+
+            Closing += OnWindowClosing;
+            StateChanged += delegate
+            {
+                bool max = WindowState == WindowState.Maximized;
+                if (_outer != null) _outer.Padding = max ? new Thickness(7) : new Thickness(0);
+                if (_btnMax != null) _btnMax.Content = max ? "\uE923" : "\uE922";
+            };
+        }
+
+        public void SetLanguage(string lang)
+        {
+            string normalized = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "ar";
+            if (_cfg != null) _cfg.UiLanguage = normalized;
+            int keepTab = _selectedTabIndex;
+            if (_txtConsole != null) _consoleHistory = _txtConsole.Text ?? "";
+            try { SaveControlsToConfig(); } catch { }
+            RebuildAllUi(keepTab);
+        }
+
+        private void ToggleLanguage()
+        {
+            SetLanguage(IsAr ? "en" : "ar");
+        }
+
+        private void RebuildAllUi(int tabIndex)
+        {
+            FlowDirection = IsAr ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            _navItems.Clear();
+            _pages.Clear();
+            _pageNames.Clear();
+
             BuildLayout();
 
             _loading = true;
@@ -199,13 +248,9 @@ namespace FrdApp
             RefreshPcSetupPanel();
             RefreshDashboard();
 
-            Closing += OnWindowClosing;
-            StateChanged += delegate
-            {
-                bool max = WindowState == WindowState.Maximized;
-                _outer.Padding = max ? new Thickness(7) : new Thickness(0);
-                _btnMax.Content = max ? "\uE923" : "\uE922";
-            };
+            if (_runtimeOk != null) RenderRuntimes();
+            ApplyUpdateVisualState();
+            SelectTab(tabIndex);
         }
 
         private void LoadWindowIcon()
@@ -227,52 +272,264 @@ namespace FrdApp
         }
 
         // =====================================================================
+        //  VICE CITY VECTOR ARTWORK (Native WPF Paths — Sharp at any DPI)
+        // =====================================================================
+
+        private static UIElement CreateVicePalmBadge(double size)
+        {
+            Border badge = new Border
+            {
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size * 0.28),
+                ClipToBounds = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                BorderBrush = Tint(B("#FFFFFF"), 0.22),
+                BorderThickness = new Thickness(1),
+                Background = new LinearGradientBrush(C("#FF2E93"), C("#1E1B4B"), new Point(0, 0), new Point(1, 1))
+            };
+            Viewbox vb = new Viewbox { Stretch = Stretch.Uniform };
+            Canvas cv = new Canvas { Width = 40, Height = 40 };
+
+            // Sliced sunset orb
+            System.Windows.Shapes.Ellipse sun = new System.Windows.Shapes.Ellipse
+            {
+                Width = 24,
+                Height = 24,
+                Fill = new LinearGradientBrush(C("#FFD166"), C("#FF2E93"), new Point(0.5, 0), new Point(0.5, 1))
+            };
+            Canvas.SetLeft(sun, 8);
+            Canvas.SetTop(sun, 7);
+            cv.Children.Add(sun);
+
+            // Horizon scanline slices
+            double[] cuts = new double[] { 22.5, 25.5, 28.2 };
+            for (int i = 0; i < cuts.Length; i++)
+            {
+                System.Windows.Shapes.Rectangle cut = new System.Windows.Shapes.Rectangle { Width = 28, Height = 1.4, Fill = B("#1A1338") };
+                Canvas.SetLeft(cut, 6);
+                Canvas.SetTop(cut, cuts[i]);
+                cv.Children.Add(cut);
+            }
+
+            // Palm silhouette
+            System.Windows.Shapes.Path palm = new System.Windows.Shapes.Path
+            {
+                Fill = B("#070A17"),
+                Data = Geometry.Parse(
+                    "M 17,36 C 17.5,29 19,23 21,17 L 23.2,17.4 C 21.4,23.4 20.3,29.5 20.2,36 Z " +
+                    "M 21.8,17.2 C 17,13.5 11.5,14.2 8.5,17.2 C 12.5,16.2 17,16.5 21,18.2 Z " +
+                    "M 22,16.8 C 18.5,10.8 13.5,9.5 10,11 C 14,11.4 18,13.2 21.4,17.2 Z " +
+                    "M 22.3,16.8 C 23,10.5 27.5,8.5 31.8,10.2 C 27.8,10.8 24.5,13 22.6,17.2 Z " +
+                    "M 22.6,17.3 C 27,13.5 32.5,14 35,17.4 C 31,16.2 26.8,16.5 22.5,18.3 Z " +
+                    "M 22.4,18 C 26.5,17.6 30.8,19.8 32.5,23 C 29.2,20.8 25.8,19.5 22,19 Z")
+            };
+            cv.Children.Add(palm);
+
+            // Neon cyan horizon line
+            System.Windows.Shapes.Rectangle horizon = new System.Windows.Shapes.Rectangle { Width = 40, Height = 2, Fill = B("#00E5FF"), Opacity = 0.85 };
+            Canvas.SetLeft(horizon, 0);
+            Canvas.SetTop(horizon, 34);
+            cv.Children.Add(horizon);
+
+            vb.Child = cv;
+            badge.Child = vb;
+            return badge;
+        }
+
+        private UIElement CreateViceHeroPanorama()
+        {
+            // Crisp architectural Vice City coastal dusk horizon (non-intrusive, positioned behind hero content)
+            Viewbox vb = new Viewbox
+            {
+                Width = 390,
+                Height = 175,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(60, -10, 0, -24),
+                Opacity = 0.36,
+                IsHitTestVisible = false,
+                FlowDirection = FlowDirection.LeftToRight
+            };
+
+            Canvas cv = new Canvas { Width = 430, Height = 185, ClipToBounds = true };
+
+            // 1. Sliced Synthwave / Miami Dusk Sun
+            System.Windows.Shapes.Ellipse sunGlow = new System.Windows.Shapes.Ellipse
+            {
+                Width = 176,
+                Height = 176,
+                Opacity = 0.25,
+                Fill = new RadialGradientBrush(C("#FF2E93"), Colors.Transparent)
+            };
+            Canvas.SetLeft(sunGlow, 126);
+            Canvas.SetTop(sunGlow, -8);
+            cv.Children.Add(sunGlow);
+
+            System.Windows.Shapes.Ellipse sun = new System.Windows.Shapes.Ellipse
+            {
+                Width = 122,
+                Height = 122,
+                Fill = new LinearGradientBrush(C("#FFC857"), C("#FF2E93"), new Point(0.5, 0), new Point(0.5, 1))
+            };
+            Canvas.SetLeft(sun, 153);
+            Canvas.SetTop(sun, 22);
+            cv.Children.Add(sun);
+
+            // Sun horizontal bands
+            double[] sliceY = new double[] { 92, 102, 111, 119, 126, 132 };
+            double[] sliceH = new double[] { 2.4, 3.2, 4.0, 4.8, 5.5, 6.2 };
+            for (int i = 0; i < sliceY.Length; i++)
+            {
+                System.Windows.Shapes.Rectangle band = new System.Windows.Shapes.Rectangle { Width = 140, Height = sliceH[i], Fill = B("#11132B") };
+                Canvas.SetLeft(band, 144);
+                Canvas.SetTop(band, sliceY[i]);
+                cv.Children.Add(band);
+            }
+
+            // 2. Ocean Drive / Biscayne Bay Skyline Silhouette
+            System.Windows.Shapes.Path skyline = new System.Windows.Shapes.Path
+            {
+                Fill = B("#090D1E"),
+                Data = Geometry.Parse(
+                    "M 0,145 L 28,145 L 28,122 L 48,122 L 48,134 L 62,134 L 62,102 L 86,102 L 86,145 " +
+                    "L 102,145 L 102,114 L 122,114 L 122,145 L 146,145 L 146,126 L 165,126 L 165,145 " +
+                    "L 262,145 L 262,118 L 284,118 L 284,96 L 306,96 L 306,128 L 322,128 L 322,108 " +
+                    "L 346,108 L 346,145 L 368,145 L 368,124 L 392,124 L 392,145 L 430,145 L 430,185 L 0,185 Z")
+            };
+            cv.Children.Add(skyline);
+
+            // 3. Tall Left Miami Palm Tree Silhouette
+            System.Windows.Shapes.Path palmLeft = new System.Windows.Shapes.Path
+            {
+                Fill = B("#060915"),
+                Data = Geometry.Parse(
+                    "M 104,152 C 107,118 116,86 131,58 L 136,59.5 C 122,88 115,119 113,152 Z " +
+                    "M 133,59 C 110,44 85,46 68,59 C 87,53 111,54 131,62 Z " +
+                    "M 134,58 C 118,34 94,27 74,34 C 95,35 115,44 132,60 Z " +
+                    "M 135,57 C 135,32 154,21 177,26 C 157,30 143,41 136,59 Z " +
+                    "M 136,59 C 158,43 184,46 199,61 C 180,54 157,55 135,63 Z " +
+                    "M 135,62 C 156,60 176,70 187,86 C 170,75 153,67 134,65 Z " +
+                    "M 131,62 C 112,62 93,72 82,88 C 98,77 114,69 132,65 Z")
+            };
+            cv.Children.Add(palmLeft);
+
+            // 4. Leaning Right Miami Palm Tree Silhouette
+            System.Windows.Shapes.Path palmRight = new System.Windows.Shapes.Path
+            {
+                Fill = B("#060915"),
+                Data = Geometry.Parse(
+                    "M 332,152 C 327,125 318,100 305,78 L 301,79.5 C 313,101 320,126 324,152 Z " +
+                    "M 303,79 C 285,66 264,68 250,79 C 266,74 285,75 302,82 Z " +
+                    "M 303,78 C 292,58 273,53 257,59 C 274,60 289,67 302,80 Z " +
+                    "M 304,78 C 306,57 322,49 340,54 C 324,57 312,66 305,80 Z " +
+                    "M 305,80 C 323,68 344,71 356,83 C 340,77 322,78 305,83 Z")
+            };
+            cv.Children.Add(palmRight);
+
+            // 5. Neon Horizon & Bay Water Reflection Lines
+            System.Windows.Shapes.Rectangle horizonCyan = new System.Windows.Shapes.Rectangle { Width = 430, Height = 1.6, Fill = B("#00E5FF"), Opacity = 0.75 };
+            Canvas.SetLeft(horizonCyan, 0);
+            Canvas.SetTop(horizonCyan, 145);
+            cv.Children.Add(horizonCyan);
+
+            double[] refW = new double[] { 112, 86, 62, 38 };
+            double[] refY = new double[] { 151, 157, 163, 169 };
+            for (int i = 0; i < refW.Length; i++)
+            {
+                System.Windows.Shapes.Rectangle r = new System.Windows.Shapes.Rectangle
+                {
+                    Width = refW[i],
+                    Height = 1.8,
+                    RadiusX = 1,
+                    RadiusY = 1,
+                    Fill = (i % 2 == 0) ? B("#FF2E93") : B("#00E5FF"),
+                    Opacity = 0.65 - (i * 0.12)
+                };
+                Canvas.SetLeft(r, 214 - (refW[i] / 2.0));
+                Canvas.SetTop(r, refY[i]);
+                cv.Children.Add(r);
+            }
+
+            vb.Child = cv;
+            return vb;
+        }
+
+        // =====================================================================
         //  SHELL
         // =====================================================================
 
         private void BuildLayout()
         {
-            _outer = new Border { Background = BgMain, BorderBrush = B("#16233B"), BorderThickness = new Thickness(1) };
+            _outer = new Border
+            {
+                Background = BgMain,
+                BorderBrush = B("#1A2542"),
+                BorderThickness = new Thickness(1),
+                Padding = (WindowState == WindowState.Maximized) ? new Thickness(7) : new Thickness(0)
+            };
 
             Grid root = new Grid();
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(256) });
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             // ---- Title bar ----
             Border titleBar = new Border { Background = BgSidebar, BorderBrush = BorderSubtle, BorderThickness = new Thickness(0, 0, 0, 1) };
             Grid.SetColumnSpan(titleBar, 2);
             Grid tg = new Grid();
-            tg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+            tg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(256) });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            StackPanel brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
-            Border logo = new Border
-            {
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(9, 3, 9, 4),
-                Margin = new Thickness(0, 0, 10, 0),
-                Background = new LinearGradientBrush(C("#0EA5E9"), C("#6366F1"), new Point(0, 0), new Point(1, 1))
-            };
-            logo.Child = new TextBlock { Text = "FRD", FontWeight = FontWeights.Black, FontSize = 13, Foreground = Brushes.White, FlowDirection = FlowDirection.LeftToRight };
-            brand.Children.Add(logo);
-            brand.Children.Add(new TextBlock { Text = "FRD ENGINE", FontWeight = FontWeights.Bold, FontSize = 14, Foreground = TextPrimary, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight });
-            brand.Children.Add(new TextBlock { Text = "v" + AppVersion, FontSize = 11.5, Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 0, 0), FlowDirection = FlowDirection.LeftToRight });
+            StackPanel brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 16, 0) };
+            UIElement viceLogo = CreateVicePalmBadge(30);
+            brand.Children.Add(viceLogo);
+
+            StackPanel brandTitles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0), FlowDirection = FlowDirection.LeftToRight };
+            StackPanel nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+            nameRow.Children.Add(new TextBlock { Text = "FRD ENGINE", FontWeight = FontWeights.Black, FontSize = 13.5, Foreground = TextPrimary });
+            nameRow.Children.Add(new TextBlock { Text = "v" + AppVersion, FontSize = 11, Foreground = TextDim, Margin = new Thickness(6, 2, 0, 0) });
+            brandTitles.Children.Add(nameRow);
+            brandTitles.Children.Add(new TextBlock { Text = "VICE EDITION", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = VicePink, Opacity = 0.9 });
+            brand.Children.Add(brandTitles);
             Grid.SetColumn(brand, 0);
             tg.Children.Add(brand);
 
-            _pageTitle = new TextBlock { FontSize = 13, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 0, 0) };
+            _pageTitle = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 24, 0) };
             Grid.SetColumn(_pageTitle, 1);
             tg.Children.Add(_pageTitle);
 
-            _updatePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0), BorderThickness = new Thickness(1) };
+            // Language switcher button (AR <-> EN)
+            _btnLang = new Button
+            {
+                Height = 30,
+                MinHeight = 30,
+                Padding = new Thickness(12, 3, 12, 3),
+                Margin = new Thickness(4, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = B("#121B33"),
+                BorderBrush = B("#2C3E6B"),
+                Content = IsAr ? "EN  •  English" : "AR  •  العربية",
+                ToolTip = T("التبديل إلى الواجهة الإنجليزية", "Switch interface to Arabic")
+            };
+            _btnLang.SetResourceReference(StyleProperty, "FrdSecondaryButton");
+            _btnLang.FontSize = 11.5;
+            _btnLang.Click += delegate { ToggleLanguage(); };
+            WindowChrome.SetIsHitTestVisibleInChrome(_btnLang, true);
+            Grid.SetColumn(_btnLang, 2);
+            tg.Children.Add(_btnLang);
+
+            // Update status pill
+            _updatePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 5, 0), BorderThickness = new Thickness(1) };
             StackPanel updSp = new StackPanel { Orientation = Orientation.Horizontal };
-            _updatePillDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _updatePillDot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
             _updatePillText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             updSp.Children.Add(_updatePillDot);
             updSp.Children.Add(_updatePillText);
@@ -280,12 +537,13 @@ namespace FrdApp
             _updatePill.Cursor = Cursors.Hand;
             _updatePill.MouseLeftButtonUp += delegate { SelectTab(8); };
             WindowChrome.SetIsHitTestVisibleInChrome(_updatePill, true);
-            Grid.SetColumn(_updatePill, 2);
+            Grid.SetColumn(_updatePill, 3);
             tg.Children.Add(_updatePill);
 
-            _runtimePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 14, 0), BorderThickness = new Thickness(1) };
+            // Runtime verification pill
+            _runtimePill = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 12, 0), BorderThickness = new Thickness(1) };
             StackPanel pillSp = new StackPanel { Orientation = Orientation.Horizontal };
-            _runtimePillDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _runtimePillDot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
             _runtimePillText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             pillSp.Children.Add(_runtimePillDot);
             pillSp.Children.Add(_runtimePillText);
@@ -293,14 +551,15 @@ namespace FrdApp
             _runtimePill.Cursor = Cursors.Hand;
             _runtimePill.MouseLeftButtonUp += delegate { SelectTab(4); };
             WindowChrome.SetIsHitTestVisibleInChrome(_runtimePill, true);
-            Grid.SetColumn(_runtimePill, 3);
+            Grid.SetColumn(_runtimePill, 4);
             tg.Children.Add(_runtimePill);
 
+            // Window buttons
             StackPanel winBtns = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
             Button btnMin = new Button { Content = "\uE921" };
             btnMin.SetResourceReference(StyleProperty, "FrdChromeButton");
             btnMin.Click += delegate { WindowState = WindowState.Minimized; };
-            _btnMax = new Button { Content = "\uE922" };
+            _btnMax = new Button { Content = (WindowState == WindowState.Maximized) ? "\uE923" : "\uE922" };
             _btnMax.SetResourceReference(StyleProperty, "FrdChromeButton");
             _btnMax.Click += delegate { WindowState = (WindowState == WindowState.Maximized) ? WindowState.Normal : WindowState.Maximized; };
             Button btnClose = new Button { Content = "\uE8BB" };
@@ -311,7 +570,7 @@ namespace FrdApp
                 WindowChrome.SetIsHitTestVisibleInChrome(b, true);
                 winBtns.Children.Add(b);
             }
-            Grid.SetColumn(winBtns, 4);
+            Grid.SetColumn(winBtns, 5);
             tg.Children.Add(winBtns);
 
             titleBar.Child = tg;
@@ -319,42 +578,48 @@ namespace FrdApp
             root.Children.Add(titleBar);
 
             // ---- Sidebar ----
-            Border sidebar = new Border { Background = BgSidebar, BorderBrush = BorderSubtle, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(14, 18, 14, 14) };
+            Border sidebar = new Border
+            {
+                Background = BgSidebar,
+                BorderBrush = BorderSubtle,
+                BorderThickness = IsAr ? new Thickness(0, 0, 1, 0) : new Thickness(0, 0, 1, 0),
+                Padding = new Thickness(14, 16, 14, 14)
+            };
             DockPanel sideDock = new DockPanel { LastChildFill = false };
 
             StackPanel navStack = new StackPanel();
-            navStack.Children.Add(new TextBlock { Text = "القائمة الرئيسية", FontSize = 11.5, Foreground = TextDim, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 10) });
+            navStack.Children.Add(new TextBlock { Text = T("القائمة الرئيسية", "MAIN MENU"), FontSize = 11, Foreground = TextDim, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 10, 8) });
             DockPanel.SetDock(navStack, Dock.Top);
 
-            Grid pagesHost = new Grid { Margin = new Thickness(30, 24, 30, 18) };
+            Grid pagesHost = new Grid { Margin = new Thickness(28, 22, 28, 16) };
 
-            AddNavPage(navStack, pagesHost, "\uE80F", "الرئيسية", BuildPlayPage());
-            AddNavPage(navStack, pagesHost, "\uE790", "الرسوميات والأداء", BuildGraphicsPage());
-            AddNavPage(navStack, pagesHost, "\uE7FC", "التحكم والأزرار", BuildControlsPage());
-            AddNavPage(navStack, pagesHost, "\uEA86", "الإضافات", BuildModsPage());
-            AddNavPage(navStack, pagesHost, "\uE7B8", "مكتبات التشغيل", BuildRuntimesPage());
-            AddNavPage(navStack, pagesHost, "\uE713", "إعداد الجهاز", BuildPcSetupPage());
-            navStack.Children.Add(new TextBlock { Text = "أدوات متقدمة", FontSize = 11.5, Foreground = TextDim, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 14, 0, 10) });
-            AddNavPage(navStack, pagesHost, "\uEBE8", "الهندسة العكسية", BuildReStudioPage());
-            AddNavPage(navStack, pagesHost, "\uE756", "سجل المحرك", BuildConsolePage());
-            AddNavPage(navStack, pagesHost, "\uE946", "حول FRD", BuildAboutPage());
+            AddNavPage(navStack, pagesHost, "\uE80F", T("الرئيسية واللعب", "Home & Play"), BuildPlayPage());
+            AddNavPage(navStack, pagesHost, "\uE790", T("الرسوميات والأداء", "Graphics & Performance"), BuildGraphicsPage());
+            AddNavPage(navStack, pagesHost, "\uE7FC", T("التحكم والأزرار", "Controls & Input"), BuildControlsPage());
+            AddNavPage(navStack, pagesHost, "\uEA86", T("الإضافات", "Mods Manager"), BuildModsPage());
+            AddNavPage(navStack, pagesHost, "\uE7B8", T("مكتبات التشغيل", "Runtime Libraries"), BuildRuntimesPage());
+            AddNavPage(navStack, pagesHost, "\uE713", T("إعداد الجهاز", "PC Diagnostics"), BuildPcSetupPage());
+            navStack.Children.Add(new TextBlock { Text = T("أدوات متقدمة", "ADVANCED"), FontSize = 11, Foreground = TextDim, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 12, 10, 8) });
+            AddNavPage(navStack, pagesHost, "\uEBE8", T("الهندسة العكسية", "RE Studio"), BuildReStudioPage());
+            AddNavPage(navStack, pagesHost, "\uE756", T("سجل المحرك", "Engine Log"), BuildConsolePage());
+            AddNavPage(navStack, pagesHost, "\uE895", T("التحديثات وحول FRD", "Updates & About"), BuildAboutPage());
             sideDock.Children.Add(navStack);
 
             StackPanel sideBottom = new StackPanel();
             DockPanel.SetDock(sideBottom, Dock.Bottom);
-            Border sysCard = new Border { Background = BgCard, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 10) };
+            Border sysCard = new Border { Background = BgCard, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(13, 10, 13, 10), Margin = new Thickness(0, 0, 0, 10) };
             StackPanel sysSp = new StackPanel();
-            sysSp.Children.Add(new TextBlock { Text = "جهازك", FontSize = 11.5, Foreground = TextDim, FontWeight = FontWeights.SemiBold });
+            sysSp.Children.Add(new TextBlock { Text = T("عتاد الجهاز", "DETECTED HARDWARE"), FontSize = 10.5, Foreground = VicePink, FontWeight = FontWeights.Bold });
             bool dual;
             string gpuFull = FrdNative.GetGpuSummary(out dual);
-            sysSp.Children.Add(new TextBlock { Text = ShortCpu(FrdNative.GetCpuName()), FontSize = 12.5, Foreground = TextPrimary, Margin = new Thickness(0, 6, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight, TextAlignment = TextAlignment.Right });
-            sysSp.Children.Add(new TextBlock { Text = SplitFirst(gpuFull), FontSize = 12.5, Foreground = TextPrimary, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight, TextAlignment = TextAlignment.Right });
+            sysSp.Children.Add(new TextBlock { Text = ShortCpu(FrdNative.GetCpuName()), FontSize = 12, Foreground = TextPrimary, Margin = new Thickness(0, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight, TextAlignment = IsAr ? TextAlignment.Right : TextAlignment.Left });
+            sysSp.Children.Add(new TextBlock { Text = SplitFirst(gpuFull), FontSize = 12, Foreground = TextMuted, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = FlowDirection.LeftToRight, TextAlignment = IsAr ? TextAlignment.Right : TextAlignment.Left });
             sysCard.Child = sysSp;
             sideBottom.Children.Add(sysCard);
 
-            Button btnSaveAll = CreateButton("حفظ كل الإعدادات", "FrdSecondaryButton", "\uE74E");
-            btnSaveAll.Height = 40;
-            btnSaveAll.Click += delegate { SaveControlsToConfig(); RefreshDashboard(); SetStatus("تم حفظ الإعدادات."); };
+            Button btnSaveAll = CreateButton(T("حفظ الإعدادات", "Save Settings"), "FrdSecondaryButton", "\uE74E");
+            btnSaveAll.Height = 38;
+            btnSaveAll.Click += delegate { SaveControlsToConfig(); RefreshDashboard(); SetStatus(T("تم حفظ الإعدادات بنجاح.", "Settings saved.")); };
             sideBottom.Children.Add(btnSaveAll);
             sideDock.Children.Add(sideBottom);
 
@@ -374,14 +639,21 @@ namespace FrdApp
             Grid fg = new Grid();
             fg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             fg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _footerStatus = new TextBlock { Text = "جاهز.", FontSize = 12, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            _footerStatus = new TextBlock { Text = T("جاهز.", "Ready."), FontSize = 12, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             fg.Children.Add(_footerStatus);
+
             StackPanel engSp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            _engineDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = TextDim, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            _engineText = new TextBlock { Text = "المحرك متوقف", FontSize = 12, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center };
+            _engineDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = (_activeProcess != null && !_activeProcess.HasExited) ? OkGreen : TextDim, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            _engineText = new TextBlock
+            {
+                Text = (_activeProcess != null && !_activeProcess.HasExited) ? T("المحرك يعمل", "Engine Running") : T("المحرك متوقف", "Engine Idle"),
+                FontSize = 12,
+                Foreground = TextMuted,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             engSp.Children.Add(_engineDot);
             engSp.Children.Add(_engineText);
-            engSp.Children.Add(new TextBlock { Text = "  •  FRD " + AppVersion, FontSize = 12, Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center });
+            engSp.Children.Add(new TextBlock { Text = "  •  FRD " + AppVersion + "  •  VODKA 0.9.0", FontSize = 11.5, Foreground = TextDim, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight });
             Grid.SetColumn(engSp, 1);
             fg.Children.Add(engSp);
             footer.Child = fg;
@@ -390,7 +662,6 @@ namespace FrdApp
             _outer.Child = root;
             Content = _outer;
 
-            SelectTab(0);
             SetRuntimePill(null);
             SetUpdatePill(null, null);
         }
@@ -401,7 +672,7 @@ namespace FrdApp
             RadioButton rb = new RadioButton { GroupName = "frd-nav" };
             rb.SetResourceReference(StyleProperty, "FrdNavItem");
             StackPanel c = new StackPanel { Orientation = Orientation.Horizontal };
-            c.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 16, Width = 30, VerticalAlignment = VerticalAlignment.Center });
+            c.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 15.5, Width = 28, VerticalAlignment = VerticalAlignment.Center });
             c.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
             rb.Content = c;
             rb.Checked += delegate { ShowPage(idx); };
@@ -417,12 +688,14 @@ namespace FrdApp
         public void SelectTab(int index)
         {
             if (index < 0 || index >= _navItems.Count) return;
+            _selectedTabIndex = index;
             if (_navItems[index].IsChecked == true) ShowPage(index);
             else _navItems[index].IsChecked = true;
         }
 
         private void ShowPage(int index)
         {
+            _selectedTabIndex = index;
             for (int i = 0; i < _pages.Count; i++)
                 _pages[i].Visibility = (i == index) ? Visibility.Visible : Visibility.Collapsed;
             if (_pageTitle != null) _pageTitle.Text = _pageNames[index];
@@ -437,61 +710,78 @@ namespace FrdApp
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
 
-            // ---- Hero ----
+            // ---- Vice City Hero Banner ----
+            LinearGradientBrush heroGrad = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+            heroGrad.GradientStops.Add(new GradientStop(C("#0C1834"), 0.0));
+            heroGrad.GradientStops.Add(new GradientStop(C("#191338"), 0.58));
+            heroGrad.GradientStops.Add(new GradientStop(C("#2A1233"), 1.0));
+
             Border hero = new Border
             {
                 CornerRadius = new CornerRadius(18),
                 Padding = new Thickness(28, 24, 28, 24),
                 Margin = new Thickness(0, 0, 0, 14),
                 BorderThickness = new Thickness(1),
-                BorderBrush = B("#1D3A5E"),
+                BorderBrush = B("#2E2856"),
                 ClipToBounds = true,
-                Background = new LinearGradientBrush(C("#0A2342"), C("#1E1B4B"), new Point(0, 0), new Point(1, 1))
+                Background = heroGrad
             };
+
             Grid hg = new Grid();
             hg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             hg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            TextBlock watermark = new TextBlock
+            // Top thin Vice neon horizon rule
+            Border topNeon = new Border
             {
-                Text = "FRD",
-                FontSize = 150,
-                FontWeight = FontWeights.Black,
-                Foreground = Brushes.White,
-                Opacity = 0.04,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, -40, 230, -40),
-                FlowDirection = FlowDirection.LeftToRight,
-                IsHitTestVisible = false
+                Height = 2,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(-28, -24, -28, 0),
+                Background = new LinearGradientBrush(C("#00E5FF"), C("#FF2E93"), new Point(0, 0), new Point(1, 0)),
+                Opacity = 0.85
             };
-            Grid.SetColumnSpan(watermark, 2);
-            hg.Children.Add(watermark);
+            Grid.SetColumnSpan(topNeon, 2);
+            hg.Children.Add(topNeon);
+
+            // Vice City Palm & Sunset Vector Artwork
+            UIElement viceScene = CreateViceHeroPanorama();
+            Grid.SetColumnSpan(viceScene, 2);
+            hg.Children.Add(viceScene);
 
             StackPanel heroText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            Border kicker = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Background = Tint(AccentCyan, 0.18), HorizontalAlignment = HorizontalAlignment.Left };
-            _heroProfileChip = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = AccentBright };
+            Border kicker = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(10, 3, 10, 4),
+                Background = Tint(VicePink, 0.16),
+                BorderBrush = Tint(VicePink, 0.40),
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            _heroProfileChip = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = B("#F9A8D4") };
             kicker.Child = _heroProfileChip;
             heroText.Children.Add(kicker);
-            _heroTitle = new TextBlock { Text = "جاهز للانطلاق", FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(0, 10, 0, 0) };
+
+            _heroTitle = new TextBlock { Text = T("جاهز للانطلاق", "Ready to Launch"), FontSize = 29, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(0, 10, 0, 0) };
             heroText.Children.Add(_heroTitle);
-            _heroSub = new TextBlock { FontSize = 13.5, Foreground = B("#B6C3D9"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 20, 0) };
+            _heroSub = new TextBlock { FontSize = 13.5, Foreground = B("#C3CFE4"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 20, 0) };
             heroText.Children.Add(_heroSub);
             Grid.SetColumn(heroText, 0);
             hg.Children.Add(heroText);
 
-            StackPanel heroBtns = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 250 };
-            _btnPlay = CreateButton("تشغيل اللعبة", "FrdPrimaryButton", "\uE768");
-            _btnPlay.Height = 58;
-            _btnPlay.FontSize = 17;
-            _btnPlay.Effect = new DropShadowEffect { Color = C("#0EA5E9"), BlurRadius = 26, ShadowDepth = 0, Opacity = 0.55 };
+            StackPanel heroBtns = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 246 };
+            _btnPlay = CreateButton(T("تشغيل اللعبة", "PLAY GAME"), "FrdVicePlayButton", "\uE768");
+            _btnPlay.Height = 56;
+            _btnPlay.FontSize = 16;
+            _btnPlay.Effect = new DropShadowEffect { Color = C("#E11D74"), BlurRadius = 22, ShadowDepth = 0, Opacity = 0.45 };
             _btnPlay.Click += OnPlayClicked;
             heroBtns.Children.Add(_btnPlay);
-            _btnPrepare = CreateButton("تحضير المظللات مسبقاً", "FrdSecondaryButton", "\uE945");
+
+            _btnPrepare = CreateButton(T("تحضير المظللات مسبقاً", "Pre-warm Shader Cache"), "FrdSecondaryButton", "\uE945");
             _btnPrepare.Height = 40;
             _btnPrepare.Margin = new Thickness(0, 10, 0, 0);
-            _btnPrepare.Background = Tint(B("#FFFFFF"), 0.06);
-            _btnPrepare.BorderBrush = Tint(B("#FFFFFF"), 0.16);
+            _btnPrepare.Background = Tint(B("#090E1D"), 0.72);
+            _btnPrepare.BorderBrush = Tint(B("#FFFFFF"), 0.18);
             _btnPrepare.Click += OnPrepareShadersClicked;
             heroBtns.Children.Add(_btnPrepare);
             Grid.SetColumn(heroBtns, 1);
@@ -501,34 +791,34 @@ namespace FrdApp
 
             // ---- Stat tiles ----
             UniformGrid tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 8) };
-            tiles.Children.Add(CreateStatTile("\uE950", "المعالج", AccentCyan, out _tileCpuValue, out _tileCpuSub));
-            tiles.Children.Add(CreateStatTile("\uE7F4", "كرت الشاشة", AccentViolet, out _tileGpuValue, out _tileGpuSub));
-            tiles.Children.Add(CreateStatTile("\uE7F8", "الشاشة", B("#F472B6"), out _tileDispValue, out _tileDispSub));
-            tiles.Children.Add(CreateStatTile("\uE7B8", "مكتبات التشغيل", OkGreen, out _tileRtValue, out _tileRtSub));
+            tiles.Children.Add(CreateStatTile("\uE950", T("المعالج", "Processor"), AccentCyan, out _tileCpuValue, out _tileCpuSub));
+            tiles.Children.Add(CreateStatTile("\uE7F4", T("كرت الشاشة", "Graphics Card"), VicePink, out _tileGpuValue, out _tileGpuSub));
+            tiles.Children.Add(CreateStatTile("\uE7F8", T("الشاشة", "Display"), ViceCoral, out _tileDispValue, out _tileDispSub));
+            tiles.Children.Add(CreateStatTile("\uE7B8", T("مكتبات التشغيل", "Runtimes"), OkGreen, out _tileRtValue, out _tileRtSub));
             sp.Children.Add(tiles);
 
-            // ---- Game folder ----
+            // ---- Game folder (LOCKED read-only display — changed only via Browse button) ----
             Border gameCard = CreateCard();
             StackPanel gs = new StackPanel();
-            gs.Children.Add(CreateSectionTitle("\uE8B7", "مجلد اللعبة", "المجلد الذي يحتوي على game_scarlett_master.exe — يكفي اختياره مرة واحدة."));
+            gs.Children.Add(CreateSectionTitle("\uE8B7", T("مجلد اللعبة", "Game Directory"),
+                T("اختر المجلد الذي يضم game_scarlett_master.exe عبر زر الاستعراض.", "Select the folder containing game_scarlett_master.exe using Browse.")));
             Grid folderGrid = new Grid();
             folderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             folderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             _txtGameDir = CreateTextBox();
-            _txtGameDir.TextChanged += delegate
-            {
-                if (_cfg != null) _cfg.GameDir = (_txtGameDir.Text ?? "").Trim();
-                ValidateGameDir();
-                if (!_loading) RefreshDashboard();
-            };
+            _txtGameDir.IsReadOnly = true;
+            _txtGameDir.Focusable = false;
+            _txtGameDir.Cursor = Cursors.Arrow;
             folderGrid.Children.Add(_txtGameDir);
-            Button btnBrowse = CreateButton("استعراض", "FrdSecondaryButton", "\uE838");
+
+            Button btnBrowse = CreateButton(T("استعراض...", "Browse..."), "FrdPrimaryButton", "\uE838");
             btnBrowse.Margin = new Thickness(10, 0, 0, 0);
             btnBrowse.Height = 38;
             btnBrowse.Click += BrowseGameFolder;
             Grid.SetColumn(btnBrowse, 1);
             folderGrid.Children.Add(btnBrowse);
             gs.Children.Add(folderGrid);
+
             StackPanel statusRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 10, 0, 0) };
             _lblGameIcon = new TextBlock { FontFamily = new FontFamily(IconFont), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             _lblGameStatus = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -541,11 +831,24 @@ namespace FrdApp
             // ---- Profiles ----
             Border profCard = CreateCard();
             StackPanel ps = new StackPanel();
-            ps.Children.Add(CreateSectionTitle("\uE945", "وضع الأداء", "يغيّر عدد الإطارات الأساسية ومضاعف DLSS ومستوى الإخفاء دفعة واحدة. تقدر تعدّل التفاصيل من صفحة الرسوميات."));
+            ps.Children.Add(CreateSectionTitle("\uE945", T("بروفايلات الأداء", "Performance Profiles"),
+                T("ضبط فوري لمعدل الإطارات الأساسي ومضاعف DLSS ومستوى الإخفاء.", "One-click presets tuning base framerate, DLSS Frame Generation, and culling.")));
             UniformGrid pg = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 0) };
-            _rbSmooth = CreateProfileCard("متوازن", "120", "60 أساسي × DLSS 2x", "سلاسة عالية مع حرارة واستهلاك منخفض. الخيار الأنسب لمعظم الوقت.", "موصى به");
-            _rbSilent = CreateProfileCard("هادئ وبارد", "120", "40 أساسي × DLSS 3x", "أقل حمل على المعالج والكرت ومراوح أهدأ، مع إخفاء أقوى للتفاصيل البعيدة.", null);
-            _rbPeak = CreateProfileCard("أقصى سلاسة", "160", "40 أساسي × DLSS 4x", "يقترب من تردد شاشتك 165Hz. حمل أعلى قليلاً على المعالج.", null);
+            _rbSmooth = CreateProfileCard(
+                T("متوازن", "Balanced Smooth"), "120",
+                T("60 أساسي × DLSS 2x", "60 Base × DLSS 2x"),
+                T("سلاسة ثابتة مع حرارة واستهلاك منخفض. الخيار الموصى به.", "Consistent pacing with cool thermals. Recommended for daily play."),
+                T("موصى به", "Recommended"));
+            _rbSilent = CreateProfileCard(
+                T("هادئ وبارد", "Silent & Cool"), "120",
+                T("40 أساسي × DLSS 3x", "40 Base × DLSS 3x"),
+                T("أقل ضغط على المعالج والكرت ومراوح هادئة مع إخفاء أعلى.", "Lowest CPU/GPU load and quiet acoustics with aggressive distant culling."),
+                null);
+            _rbPeak = CreateProfileCard(
+                T("أقصى سلاسة", "Vice Peak 160"), "160",
+                T("40 أساسي × DLSS 4x", "40 Base × DLSS 4x"),
+                T("أعلى معدل إطارات لشاشات 165Hz+ باستخدام توليد DLSS الرباعي.", "Maximum motion fluidity for 165Hz+ displays via 4x Multi-Frame Generation."),
+                null);
             _rbSmooth.Checked += delegate { OnProfileChosen("Smooth"); };
             _rbSilent.Checked += delegate { OnProfileChosen("Silent"); };
             _rbPeak.Checked += delegate { OnProfileChosen("Peak"); };
@@ -559,18 +862,19 @@ namespace FrdApp
             // ---- Quick settings ----
             Border qCard = CreateCard();
             StackPanel qs = new StackPanel();
-            qs.Children.Add(CreateSectionTitle("\uE9E9", "إعدادات سريعة", null));
+            qs.Children.Add(CreateSectionTitle("\uE9E9", T("إعدادات سريعة", "Quick Settings"), null));
             UniformGrid combos = new UniformGrid { Columns = 2, Margin = new Thickness(-8, 0, -8, 6) };
             _cmbConsole = CreateCombo(new string[] { "series-s", "series-x" });
-            combos.Children.Add(CreateStackedField("نموذج الكونسول", "Series S أخف على الذاكرة والمعالج", _cmbConsole));
+            combos.Children.Add(CreateStackedField(T("نموذج الكونسول", "Target Console Profile"), T("Series S أخف على الذاكرة، Series X لتفاصيل أعلى", "Series S uses less VRAM; Series X enables higher base detail"), _cmbConsole));
             _cmbResolution = CreateCombo(new string[] { "2560x1440", "1920x1080", "3840x2160", "3440x1440", "2560x1600", "1664x936", "1280x720" });
-            combos.Children.Add(CreateStackedField("دقة العرض", "يختار 1440p عند ظهور DSR 2.25x من NVIDIA؛ وإلا يستخدم دقة الشاشة الأصلية", _cmbResolution));
+            combos.Children.Add(CreateStackedField(T("دقة العرض", "Output Resolution"), T("يختار 1440p تلقائياً عند تفعيل NVIDIA DLDSR", "Uses 1440p automatically when NVIDIA DLDSR 2.25x is enabled"), _cmbResolution));
             qs.Children.Add(combos);
+
             UniformGrid toggles = new UniformGrid { Columns = 2 };
-            _chkSmartCulling = CreateCheck("الإخفاء الذكي وكاش الكاميرا", "فلترة رسم مبكرة وكاش فك ضغط محدود إلى 1GB");
-            _chkAutoDldsr = CreateCheck("تبديل DLDSR تلقائياً", "ينقل الشاشة لـ 1440p أثناء اللعب ويرجعها بعد الخروج");
-            _chkSkipIntro = CreateCheck("تخطي المقدمة", "دخول أسرع للقائمة الرئيسية");
-            _chkAutoMin = CreateCheck("تصغير FRD أثناء اللعب", "يخفي هذه النافذة عند بدء اللعبة");
+            _chkSmartCulling = CreateCheck(T("الإخفاء الذكي وكاش الكاميرا", "Smart Frustum Culling"), T("فلترة رسم مبكرة خارج زاوية الكاميرا", "Early draw filtering and bounded 1 GB inflate cache"));
+            _chkAutoDldsr = CreateCheck(T("تبديل DLDSR تلقائياً", "Auto-switch DLDSR"), T("ينقل الشاشة لـ 1440p أثناء اللعب ويعيدها عند الخروج", "Switches display to 1440p on launch and restores on exit"));
+            _chkSkipIntro = CreateCheck(T("تخطي المقدمة", "Skip Intro Videos"), T("دخول مباشر وسريع للقائمة الرئيسية", "Jump straight to the main screen on startup"));
+            _chkAutoMin = CreateCheck(T("تصغير النافذة أثناء اللعب", "Minimize While Playing"), T("تصغير FRD تلقائياً عند إقلاع المحرك", "Minimize FRD window automatically once gameplay begins"));
             toggles.Children.Add(_chkSmartCulling);
             toggles.Children.Add(_chkAutoDldsr);
             toggles.Children.Add(_chkSkipIntro);
@@ -587,28 +891,30 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("الرسوميات والأداء", "تحكم دقيق برفع الدقة وتوليد الإطارات والإخفاء وتوزيع خيوط المعالج."));
+            sp.Children.Add(CreatePageHeader(
+                T("الرسوميات والأداء", "Graphics & Performance"),
+                T("تحكم دقيق برفع الدقة وتوليد الإطارات وتنظيم التوقيت وتوزيع خيوط المعالج.", "Fine-grained control over upscaling, Frame Generation, frame pacing, and CPU threading.")));
 
             Border c1 = CreateCard();
             StackPanel s1 = new StackPanel();
-            s1.Children.Add(CreateSectionTitle("\uE7B3", "رفع الدقة وتوليد الإطارات", "DLSS 4 مع توليد إطارات متعدد على كروت RTX 50."));
+            s1.Children.Add(CreateSectionTitle("\uE7B3", T("رفع الدقة وتوليد الإطارات", "Upscaling & Frame Generation"), T("دعم كامل لـ DLSS 4 و Streamline و Reflex على كروت RTX.", "Full DLSS 4 Transformer, Streamline MFG, and NVIDIA Reflex integration.")));
             _cmbUpscaler = CreateCombo(new string[] { "dlss", "fsr", "xess", "off" });
-            s1.Children.Add(CreateFieldRow("محرك رفع الدقة", null, _cmbUpscaler));
+            s1.Children.Add(CreateFieldRow(T("محرك رفع الدقة", "Upscaler Backend"), null, _cmbUpscaler));
             _cmbUpscalerMode = CreateCombo(new string[] { "quality", "balanced", "performance", "ultra quality", "native", "ultra performance" });
-            s1.Children.Add(CreateFieldRow("جودة رفع الدقة", "Quality أصفى صورة، Balanced أخف", _cmbUpscalerMode));
+            s1.Children.Add(CreateFieldRow(T("جودة رفع الدقة", "Upscaler Quality Mode"), T("Quality أصفى صورة، Native لتفعيل DLAA", "Quality for sharp image; Native enables full-res DLAA"), _cmbUpscalerMode));
             _cmbDlssPreset = CreateCombo(new string[] { "K", "J", "M", "L", "E", "default" });
-            s1.Children.Add(CreateFieldRow("نموذج DLSS", "K هو نموذج Transformer الأحدث", _cmbDlssPreset));
+            s1.Children.Add(CreateFieldRow(T("نموذج DLSS", "DLSS Model Preset"), T("K هو نموذج Transformer الأحدث", "Preset K selects the latest Transformer model"), _cmbDlssPreset));
             _cmbFrameRate = CreateCombo(new string[] { "60", "40", "30", "20" });
-            s1.Children.Add(CreateFieldRow("سقف الإطارات الأساسية", "سقف أقل = حرارة أقل، والتوليد يكمل السلاسة", _cmbFrameRate));
+            s1.Children.Add(CreateFieldRow(T("سقف الإطارات الأساسية", "Native Base FPS Cap"), T("سقف أقل يخفض الحرارة والتوليد يضاعف السلاسة", "Lower base cap reduces heat while FG multiplies smoothness"), _cmbFrameRate));
             _cmbFrameGenerator = CreateCombo(new string[] { "dlss", "fsr", "xess" });
-            s1.Children.Add(CreateFieldRow("مولّد الإطارات", null, _cmbFrameGenerator));
+            s1.Children.Add(CreateFieldRow(T("مولّد الإطارات", "Frame Generator"), null, _cmbFrameGenerator));
             _cmbFrameGen = CreateCombo(new string[] { "off", "2x", "3x", "4x" });
-            s1.Children.Add(CreateFieldRow("مضاعف التوليد", "2x إلى 4x مع DLSS على RTX 5070", _cmbFrameGen));
+            s1.Children.Add(CreateFieldRow(T("مضاعف التوليد", "Frame Generation Multiplier"), T("2x إلى 4x على كروت RTX 50", "2x up to 4x Multi-Frame Generation on RTX 50 series"), _cmbFrameGen));
             _cmbReflex = CreateCombo(new string[] { "on", "boost", "off" });
-            s1.Children.Add(CreateFieldRow("NVIDIA Reflex", "on يقلل التأخير بدون رفع ترددات الكرت", _cmbReflex));
+            s1.Children.Add(CreateFieldRow(T("استجابة NVIDIA Reflex", "NVIDIA Reflex Low Latency"), T("يقلل زمن استجابة الماوس واليد", "Minimizes render queue latency"), _cmbReflex));
             UniformGrid t1 = new UniformGrid { Columns = 2 };
-            _chkFrameWarp = CreateCheck("Reflex 2 Frame Warp", "تجريبي — يحدّث زاوية الكاميرا لحظياً");
-            _chkRayRecon = CreateCheck("DLSS Ray Reconstruction", "تنعيم انعكاسات تتبع الأشعة");
+            _chkFrameWarp = CreateCheck("Reflex 2 Frame Warp", T("تجريبي — تحديث زاوية الكاميرا لحظياً", "Experimental late-stage camera warp"));
+            _chkRayRecon = CreateCheck("DLSS Ray Reconstruction", T("تنعيم انعكاسات وإضاءة تتبع الأشعة", "AI denoiser for ray-traced reflections & shadows"));
             t1.Children.Add(_chkFrameWarp);
             t1.Children.Add(_chkRayRecon);
             s1.Children.Add(t1);
@@ -617,37 +923,37 @@ namespace FrdApp
 
             Border c2 = CreateCard();
             StackPanel s2 = new StackPanel();
-            s2.Children.Add(CreateSectionTitle("\uE7B5", "مدى الرسم والتفاصيل", "تخفيف ما يُرسم بعيداً أو خارج التركيز لتقليل حمل المعالج. بعض هذه الخيارات تجريبية في المحرك."));
+            s2.Children.Add(CreateSectionTitle("\uE7B5", T("مدى الرسم وكثافة المدينة", "World Detail & City Density"), T("تخفيف العناصر البعيدة لتقليل ضغط المعالج والذاكرة.", "Tune distant geometry and crowd/traffic budgets.")));
             _cmbBvh = CreateCombo(new string[] { "low", "medium", "high", "ultra" });
-            s2.Children.Add(CreateFieldRow("جودة هياكل تتبع الأشعة (BVH)", "تجريبي", _cmbBvh));
+            s2.Children.Add(CreateFieldRow(T("جودة هياكل تتبع الأشعة (BVH)", "Ray Tracing BVH Quality"), null, _cmbBvh));
             _cmbSmallCull = CreateCombo(new string[] { "0", "0.5", "1", "2", "4" });
-            s2.Children.Add(CreateFieldRow("إخفاء المجسمات الصغيرة", "رقم أعلى = إخفاء أكثر للأشياء الصغيرة البعيدة", _cmbSmallCull));
+            s2.Children.Add(CreateFieldRow(T("إخفاء المجسمات الصغيرة", "Small Object Cull Threshold"), T("قيمة أعلى = إخفاء أسرع للتفاصيل الدقيقة البعيدة", "Higher value culls tiny distant props earlier"), _cmbSmallCull));
             _cmbLodScale = CreateCombo(new string[] { "0.5", "0.75", "1", "1.5" });
-            s2.Children.Add(CreateFieldRow("مدى تفاصيل المجسمات والعشب", null, _cmbLodScale));
+            s2.Children.Add(CreateFieldRow(T("مدى تفاصيل المجسمات والعشب", "Geometry & Foliage LOD Scale"), null, _cmbLodScale));
             _cmbDrawScale = CreateCombo(new string[] { "60%", "70%", "80%", "90%", "100%", "125%" });
-            s2.Children.Add(CreateFieldRow("مقياس مسافة الرسم", null, _cmbDrawScale));
+            s2.Children.Add(CreateFieldRow(T("مقياس مسافة الرسم", "Draw Distance Scale"), null, _cmbDrawScale));
             _cmbCrowd = CreateCombo(new string[] { "50%", "65%", "75%", "85%", "100%", "125%" });
-            s2.Children.Add(CreateFieldRow("كثافة المشاة", null, _cmbCrowd));
+            s2.Children.Add(CreateFieldRow(T("كثافة المشاة", "Pedestrian Density"), null, _cmbCrowd));
             _cmbTraffic = CreateCombo(new string[] { "50%", "65%", "75%", "85%", "100%", "125%" });
-            s2.Children.Add(CreateFieldRow("كثافة السيارات", null, _cmbTraffic));
+            s2.Children.Add(CreateFieldRow(T("كثافة المركبات", "Traffic Density"), null, _cmbTraffic));
             c2.Child = s2;
             sp.Children.Add(c2);
 
             Border c3 = CreateCard();
             StackPanel s3 = new StackPanel();
-            s3.Children.Add(CreateSectionTitle("\uE950", "المعالج والتخزين والمؤثرات", null));
+            s3.Children.Add(CreateSectionTitle("\uE950", T("المعالج والتوقيت والمؤثرات (VODKA 0.9.0)", "CPU Threading, Pacing & FX (VODKA 0.9.0)"), null));
             _cmbSubrender = CreateCombo(new string[] { "6", "7", "8", "5", "0" });
-            s3.Children.Add(CreateFieldRow("خيوط تسجيل الرسم", "6 توازن جيد للحرارة على 9800X3D، 0 = تلقائي", _cmbSubrender));
+            s3.Children.Add(CreateFieldRow(T("خيوط تسجيل الرسم", "Subrender Worker Threads"), T("6 توازن مثالي على Ryzen 7 9800X3D، 0 = تلقائي", "6 balances thermals on 9800X3D; 0 = automatic"), _cmbSubrender));
             _cmbThinThreads = CreateCombo(new string[] { "4", "6", "8", "2" });
-            s3.Children.Add(CreateFieldRow("خيوط ترجمة أوامر D3D12", null, _cmbThinThreads));
+            s3.Children.Add(CreateFieldRow(T("خيوط ترجمة أوامر D3D12", "D3D12 Command Translator Threads"), null, _cmbThinThreads));
             _cmbDstorageGb = CreateCombo(new string[] { "16", "24", "32", "8" });
-            s3.Children.Add(CreateFieldRow("كاش فك الضغط على القرص (GB)", null, _cmbDstorageGb));
+            s3.Children.Add(CreateFieldRow(T("حجم كاش DirectStorage (GB)", "DirectStorage Disk Cache (GB)"), null, _cmbDstorageGb));
             UniformGrid t3 = new UniformGrid { Columns = 3 };
-            _chkFramePacing = CreateCheck("تنظيم الإطارات السلس", "VODKA 0.9.0 — يقلل تذبذب الإطارات");
-            _chkRainFix = CreateCheck("إصلاح المطر والسماء", "مفعّل افتراضياً في 0.9.0");
-            _chkMotionBlur = CreateCheck("ضبابية الحركة", null);
-            _chkHeatHaze = CreateCheck("سراب الحرارة", null);
-            _chkPerfOverlay = CreateCheck("لوحة الأداء F9", null);
+            _chkFramePacing = CreateCheck(T("تنظيم الإطارات السلس", "Smooth Frame Pacing"), T("يمنع تذبذب وقت الإطار (0.9.0)", "Adaptive frame pacer (0.9.0)"));
+            _chkRainFix = CreateCheck(T("إصلاح المطر والسماء", "Rain & Sky Weather Fix"), T("مفعّل افتراضياً في 0.9.0", "Matches sky lighting to rain"));
+            _chkMotionBlur = CreateCheck(T("ضبابية الحركة", "Motion Blur"), null);
+            _chkHeatHaze = CreateCheck(T("سراب الحرارة", "Heat Haze"), null);
+            _chkPerfOverlay = CreateCheck(T("لوحة الأداء F9", "F9 Performance Overlay"), null);
             t3.Children.Add(_chkFramePacing);
             t3.Children.Add(_chkRainFix);
             t3.Children.Add(_chkMotionBlur);
@@ -665,53 +971,80 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("التحكم والأزرار", "يد التحكم، اختصارات اللعب، وتعديل أزرار الكيبورد والماوس."));
+            sp.Children.Add(CreatePageHeader(
+                T("التحكم والأزرار", "Controls & Input"),
+                T("إعدادات يد DualSense، حساسية الماوس والكيبورد، واختصارات التحكم داخل اللعبة.", "DualSense controller tuning, safe Mouse & Keyboard presets, and in-game hotkeys.")));
 
             Border c1 = CreateCard();
             StackPanel s1 = new StackPanel();
-            s1.Children.Add(CreateSectionTitle("\uE7FC", "يد التحكم", null));
+            s1.Children.Add(CreateSectionTitle("\uE7FC", T("يد التحكم (DualSense / Gamepad)", "Controller & DualSense"), null));
             _cmbDsInput = CreateCombo(new string[] { "auto", "native", "sdl" });
-            s1.Children.Add(CreateFieldRow("قراءة يد DualSense", "جرّب sdl إذا ما استجابت اليد", _cmbDsInput));
+            s1.Children.Add(CreateFieldRow(T("وضع قراءة اليد", "PlayStation Input Backend"), T("اختر sdl في حال عدم استجابة يد DualSense", "Switch to sdl if wireless DualSense input is not detected"), _cmbDsInput));
             _cmbDsTriggers = CreateCombo(new string[] { "strong", "medium", "weak", "off" });
-            s1.Children.Add(CreateFieldRow("مقاومة أزرار L2 / R2", null, _cmbDsTriggers));
-            _chkDsHaptics = CreateCheck("الاهتزاز الدقيق (Haptics)", null);
+            s1.Children.Add(CreateFieldRow(T("مقاومة أزرار L2 / R2 التكيفية", "Adaptive Trigger Resistance"), null, _cmbDsTriggers));
+            _chkDsHaptics = CreateCheck(T("الاهتزاز التفاعلي الدقيق (Haptics)", "DualSense Haptic Feedback"), null);
             s1.Children.Add(_chkDsHaptics);
             c1.Child = s1;
             sp.Children.Add(c1);
 
+            // Structured safe M&K options (replaces raw editable text editor so user cannot corrupt bindings)
+            Border cMk = CreateCard();
+            StackPanel sMk = new StackPanel();
+            sMk.Children.Add(CreateSectionTitle("\uE962", T("الماوس والكيبورد", "Mouse & Keyboard Presets"),
+                T("ضبط آمن ومباشر بدون تعديل نصي يدوي على ملفات النظام.", "Safe structured presets — protects configuration files from manual syntax errors.")));
+            _cmbMouseSens = CreateCombo(new string[] { "0.100", "0.135", "0.180", "0.240" });
+            sMk.Children.Add(CreateFieldRow(T("حساسية حركة الكاميرا بالماوس", "Mouse Look Sensitivity"), T("0.135 هي القيمة القياسية المتوازنة", "0.135 is the balanced default"), _cmbMouseSens));
+            UniformGrid mkToggles = new UniformGrid { Columns = 2 };
+            _chkMenuMouse = CreateCheck(T("مؤشر الماوس داخل القوائم", "Menu Mouse Cursor"), T("تفعيل تحريك المؤشر داخل القوائم والخريطة", "Enable native cursor control in pause menus"));
+            _chkKeyboardDriving = CreateCheck(T("تحسين قيادة المركبات بالكيبورد", "Enhanced Keyboard Driving"), T("توجيه سلس وتوسيط تلقائي للكاميرا", "Smooth steering curve and auto-centering"));
+            mkToggles.Children.Add(_chkMenuMouse);
+            mkToggles.Children.Add(_chkKeyboardDriving);
+            sMk.Children.Add(mkToggles);
+
+            StackPanel mkBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            Button btnApplyMk = CreateButton(T("تطبيق ضبط الماوس والكيبورد", "Apply Mouse & Keyboard Preset"), "FrdPrimaryButton", "\uE73E");
+            btnApplyMk.Click += delegate
+            {
+                ApplyStructuredBindingsPreset(false);
+                SetStatus(T("تم تحديث ضبط الماوس والكيبورد بأمان.", "Mouse & Keyboard preset applied."));
+            };
+            Button btnResetMk = CreateButton(T("استعادة الأزرار الافتراضية", "Restore Default Bindings"), "FrdSecondaryButton", "\uE777");
+            btnResetMk.Margin = new Thickness(10, 0, 0, 0);
+            btnResetMk.Click += delegate
+            {
+                ApplyStructuredBindingsPreset(true);
+                LoadBindingsPresetToControls();
+                SetStatus(T("تمت استعادة الأزرار الافتراضية.", "Default bindings restored."));
+            };
+            mkBtns.Children.Add(btnApplyMk);
+            mkBtns.Children.Add(btnResetMk);
+            sMk.Children.Add(mkBtns);
+            cMk.Child = sMk;
+            sp.Children.Add(cMk);
+
             Border c2 = CreateCard();
             StackPanel s2 = new StackPanel();
-            s2.Children.Add(CreateSectionTitle("\uE765", "اختصارات داخل اللعبة", null));
+            s2.Children.Add(CreateSectionTitle("\uE765", T("اختصارات داخل اللعبة", "In-Game Hotkeys Reference"), null));
             WrapPanel keys = new WrapPanel();
-            string[][] shortcuts = new string[][]
-            {
-                new string[] { "F5", "تبديل المشي" }, new string[] { "F6", "قفل الماوس" }, new string[] { "F7", "منظور الشخص الأول" },
-                new string[] { "F8", "توسيط كاميرا السيارة" }, new string[] { "F9", "لوحة الأداء" }, new string[] { "F10", "الإعدادات الحية" },
-                new string[] { "F11", "إخفاء التنبيهات" }, new string[] { "Alt+Enter", "ملء الشاشة" }
-            };
+            string[][] shortcuts = IsAr
+                ? new string[][]
+                {
+                    new string[] { "F5", "تبديل المشي" }, new string[] { "F6", "قفل الماوس" }, new string[] { "F7", "منظور الشخص الأول" },
+                    new string[] { "F8", "توسيط كاميرا المركبة" }, new string[] { "F9", "لوحة الأداء" }, new string[] { "F10", "قائمة الإعدادات الحية" },
+                    new string[] { "F11", "إخفاء التنبيهات" }, new string[] { "Alt+Enter", "ملء الشاشة" },
+                    new string[] { "WASD", "الحركة والقيادة" }, new string[] { "Space", "فرامل يد / قفز" }, new string[] { "Tab", "عجلة الأسلحة" }
+                }
+                : new string[][]
+                {
+                    new string[] { "F5", "Toggle Walk" }, new string[] { "F6", "Lock Mouse" }, new string[] { "F7", "First-Person View" },
+                    new string[] { "F8", "Center Vehicle Cam" }, new string[] { "F9", "Performance Overlay" }, new string[] { "F10", "Live Settings Menu" },
+                    new string[] { "F11", "Hide Alerts" }, new string[] { "Alt+Enter", "Fullscreen" },
+                    new string[] { "WASD", "Move & Drive" }, new string[] { "Space", "Handbrake / Jump" }, new string[] { "Tab", "Weapon Wheel" }
+                };
             foreach (string[] s in shortcuts) keys.Children.Add(CreateKeyChip(s[0], s[1]));
             s2.Children.Add(keys);
             c2.Child = s2;
             sp.Children.Add(c2);
-
-            Border c3 = CreateCard();
-            StackPanel s3 = new StackPanel();
-            s3.Children.Add(CreateSectionTitle("\uE92E", "أزرار الكيبورد والماوس", "ملف bindings.ini — التعديلات تُقرأ تلقائياً حتى أثناء اللعب."));
-            _txtBindingsEditor = CreateCodeBox(false);
-            _txtBindingsEditor.Height = 280;
-            if (File.Exists(FrdPaths.BindingsIni)) _txtBindingsEditor.Text = File.ReadAllText(FrdPaths.BindingsIni, Encoding.UTF8);
-            s3.Children.Add(_txtBindingsEditor);
-            Button btnSaveBind = CreateButton("حفظ الأزرار", "FrdPrimaryButton", "\uE74E");
-            btnSaveBind.HorizontalAlignment = HorizontalAlignment.Left;
-            btnSaveBind.Margin = new Thickness(0, 12, 0, 0);
-            btnSaveBind.Click += delegate
-            {
-                File.WriteAllText(FrdPaths.BindingsIni, _txtBindingsEditor.Text, new UTF8Encoding(false));
-                SetStatus("تم حفظ bindings.ini.");
-            };
-            s3.Children.Add(btnSaveBind);
-            c3.Child = s3;
-            sp.Children.Add(c3);
 
             sv.Content = sp;
             return sv;
@@ -721,18 +1054,21 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("الإضافات", "إدارة ملفات .dll و .asi داخل Engine\\mods. ضع فقط إضافات من مصادر تثق بها."));
+            sp.Children.Add(CreatePageHeader(
+                T("إدارة الإضافات (Mods)", "Mods Manager"),
+                T("تفعيل وتعطيل إضافات .dll و .asi داخل Engine\\mods.", "Enable or disable trusted .dll and .asi plugins inside Engine\\mods.")));
 
             Border c = CreateCard();
             StackPanel s = new StackPanel();
             Grid bar = new Grid { Margin = new Thickness(0, 0, 0, 14) };
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _chkDisableAllMods = CreateCheck("تعطيل كل الإضافات مؤقتاً", "تشغيل نظيف لتشخيص المشاكل");
+            _chkDisableAllMods = CreateCheck(T("تعطيل كل الإضافات مؤقتاً", "Disable All Mods Temporarily"), T("تشغيل نظيف لاختبار الاستقرار", "Clean launch for troubleshooting"));
             _chkDisableAllMods.Margin = new Thickness(0);
             bar.Children.Add(_chkDisableAllMods);
+
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Button btnAdd = CreateButton("إضافة", "FrdPrimaryButton", "\uE710");
+            Button btnAdd = CreateButton(T("إضافة ملف", "Add Mod"), "FrdPrimaryButton", "\uE710");
             btnAdd.Click += delegate
             {
                 System.Windows.Forms.OpenFileDialog dlg = new System.Windows.Forms.OpenFileDialog();
@@ -744,18 +1080,15 @@ namespace FrdApp
                     RefreshModsList();
                 }
             };
-            Button btnOpen = CreateButton("فتح المجلد", "FrdSecondaryButton", "\uE838");
-            btnOpen.Margin = new Thickness(8, 0, 0, 0);
-            btnOpen.Click += delegate { Process.Start("explorer.exe", "\"" + FrdPaths.ModsDir + "\""); };
-            Button btnRefresh = CreateButton("تحديث", "FrdSecondaryButton", "\uE72C");
+            Button btnRefresh = CreateButton(T("تحديث القائمة", "Refresh"), "FrdSecondaryButton", "\uE72C");
             btnRefresh.Margin = new Thickness(8, 0, 0, 0);
             btnRefresh.Click += delegate { RefreshModsList(); };
             btns.Children.Add(btnAdd);
-            btns.Children.Add(btnOpen);
             btns.Children.Add(btnRefresh);
             Grid.SetColumn(btns, 1);
             bar.Children.Add(btns);
             s.Children.Add(bar);
+
             _modsListPanel = new StackPanel();
             s.Children.Add(_modsListPanel);
             c.Child = s;
@@ -768,17 +1101,19 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("مكتبات التشغيل", "مكتبات Microsoft و NVIDIA الرسمية. يتحقق FRD من بصمة SHA-256 لكل ملف قبل التشغيل."));
+            sp.Children.Add(CreatePageHeader(
+                T("مكتبات التشغيل الموثقة", "Verified Runtime Libraries"),
+                T("فحص بصمة SHA-256 لمكتبات Microsoft و NVIDIA الرسمية قبل تشغيل المحرك.", "Cryptographic SHA-256 verification of official Microsoft & NVIDIA runtime binaries.")));
             Border c = CreateCard();
             StackPanel s = new StackPanel();
             _runtimesPanel = new StackPanel();
-            _runtimesPanel.Children.Add(new TextBlock { Text = "جاري الفحص...", Foreground = TextMuted, Margin = new Thickness(0, 4, 0, 4) });
+            _runtimesPanel.Children.Add(new TextBlock { Text = T("جاري الفحص...", "Checking runtimes..."), Foreground = TextMuted, Margin = new Thickness(0, 4, 0, 4) });
             s.Children.Add(_runtimesPanel);
             StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            Button btnRepair = CreateButton("فحص وإصلاح المكتبات الناقصة", "FrdPrimaryButton", "\uE90F");
+            Button btnRepair = CreateButton(T("فحص وتحميل المكتبات الناقصة", "Verify & Repair Missing Libraries"), "FrdPrimaryButton", "\uE90F");
             btnRepair.Height = 42;
             btnRepair.Click += OnRepairRuntimesClicked;
-            Button btnRecheck = CreateButton("إعادة الفحص", "FrdSecondaryButton", "\uE72C");
+            Button btnRecheck = CreateButton(T("إعادة الفحص", "Re-check"), "FrdSecondaryButton", "\uE72C");
             btnRecheck.Height = 42;
             btnRecheck.Margin = new Thickness(10, 0, 0, 0);
             btnRecheck.Click += delegate { RefreshRuntimeStatus(true); };
@@ -795,16 +1130,18 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("إعداد الجهاز", "فحص سريع للأسباب الشائعة للتقطيع والأعطال."));
+            sp.Children.Add(CreatePageHeader(
+                T("إعداد وفحص الجهاز", "PC Setup & Diagnostics"),
+                T("تحقق من جاهزية الكرت، جدولة العتاد HAGS، الذاكرة، ودقة DLDSR.", "Automatic checks for GPU pinning, HAGS scheduling, virtual memory, and DLDSR.")));
             Border c = CreateCard();
             StackPanel s = new StackPanel();
             _pcSetupPanel = new StackPanel();
             s.Children.Add(_pcSetupPanel);
             StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            Button btnApply = CreateButton("تثبيت المحرك على RTX 5070 وتحديث بروفايل NVIDIA", "FrdPrimaryButton", "\uE945");
+            Button btnApply = CreateButton(T("تثبيت المحرك على كرت الشاشة الرئيسي وتحديث بروفايل NVIDIA", "Pin High-Performance GPU & Apply NVIDIA Profile"), "FrdPrimaryButton", "\uE945");
             btnApply.Height = 42;
             btnApply.Click += OnApplyPcSetupClicked;
-            Button btnRecheck = CreateButton("إعادة الفحص", "FrdSecondaryButton", "\uE72C");
+            Button btnRecheck = CreateButton(T("إعادة الفحص", "Re-check"), "FrdSecondaryButton", "\uE72C");
             btnRecheck.Height = 42;
             btnRecheck.Margin = new Thickness(10, 0, 0, 0);
             btnRecheck.Click += delegate { RefreshPcSetupPanel(); };
@@ -824,19 +1161,20 @@ namespace FrdApp
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            UIElement header = CreatePageHeader("الهندسة العكسية", "فحص الملفات التنفيذية والمكتبات وحاويات المظللات. التقارير تُحفظ في مجلد Reports.");
+            UIElement header = CreatePageHeader(
+                T("استوديو الهندسة العكسية", "Reverse Engineering Studio"),
+                T("فحص ملفات PE64 التنفيذية، إنتروبيا الأقسام، وحاويات المظللات (للقراءة فقط).", "Read-only inspection of PE64 headers, section Shannon entropy, and DXIL/SGD5 shader containers."));
             g.Children.Add(header);
 
-            UniformGrid actions = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 0, -6, 10) };
-            actions.Children.Add(CreateActionTile("\uE7C3", "ملف تنفيذي", ".exe / .dll", OnReInspectFile));
-            actions.Children.Add(CreateActionTile("\uE943", "حاوية مظللات", ".dxil / .sgd5", OnReInspectShader));
-            actions.Children.Add(CreateActionTile("\uE9D9", "فحص مجلد اللعبة", "Import Census", OnReCensus));
-            actions.Children.Add(CreateActionTile("\uE8B7", "مجلد التقارير", "Reports", delegate { Process.Start("explorer.exe", "\"" + FrdPaths.ReportsDir + "\""); }));
+            UniformGrid actions = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 10) };
+            actions.Children.Add(CreateActionTile("\uE7C3", T("فحص ملف تنفيذي", "Inspect PE64 Binary"), ".exe / .dll", OnReInspectFile));
+            actions.Children.Add(CreateActionTile("\uE943", T("فحص حاوية مظللات", "Inspect Shader Pack"), ".dxil / .sgd5", OnReInspectShader));
+            actions.Children.Add(CreateActionTile("\uE9D9", T("تغطية دوال اللعبة", "Game Import Census"), "Import Census", OnReCensus));
             Grid.SetRow(actions, 1);
             g.Children.Add(actions);
 
             _txtReOutput = CreateCodeBox(true);
-            _txtReOutput.Text = "Ready — choose an action above.";
+            _txtReOutput.Text = T("جاهز — اختر أداة الفحص من الأعلى.", "Ready — select an inspection tool above.");
             Grid.SetRow(_txtReOutput, 2);
             g.Children.Add(_txtReOutput);
             return g;
@@ -851,13 +1189,15 @@ namespace FrdApp
             Grid head = new Grid();
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            head.Children.Add(CreatePageHeader("سجل المحرك", "مخرجات FRD-Core المباشرة أثناء التشغيل وتحضير المظللات."));
+            head.Children.Add(CreatePageHeader(
+                T("سجل المحرك المباشر", "Live Engine Output"),
+                T("مخرجات FRD-Core الحية أثناء اللعب أو تحضير المظللات.", "Real-time stdout/stderr stream from FRD-Core (VODKA 0.9.0).")));
             StackPanel bar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) };
-            Button bCopy = CreateButton("نسخ", "FrdSecondaryButton", "\uE8C8");
-            bCopy.Click += delegate { try { Clipboard.SetText(_txtConsole.Text ?? ""); SetStatus("تم نسخ السجل."); } catch { } };
-            Button bClear = CreateButton("مسح", "FrdSecondaryButton", "\uE74D");
+            Button bCopy = CreateButton(T("نسخ", "Copy"), "FrdSecondaryButton", "\uE8C8");
+            bCopy.Click += delegate { try { Clipboard.SetText(_txtConsole.Text ?? ""); SetStatus(T("تم نسخ السجل.", "Log copied.")); } catch { } };
+            Button bClear = CreateButton(T("مسح", "Clear"), "FrdSecondaryButton", "\uE74D");
             bClear.Margin = new Thickness(8, 0, 0, 0);
-            bClear.Click += delegate { _txtConsole.Clear(); };
+            bClear.Click += delegate { _txtConsole.Clear(); _consoleHistory = ""; };
             bar.Children.Add(bCopy);
             bar.Children.Add(bClear);
             Grid.SetColumn(bar, 1);
@@ -866,7 +1206,9 @@ namespace FrdApp
 
             _txtConsole = CreateCodeBox(true);
             _txtConsole.Foreground = B("#7DD3FC");
-            _txtConsole.Text = "[FRD " + AppVersion + "] جاهز.\r\n";
+            _txtConsole.Text = _consoleHistory.Length > 0
+                ? _consoleHistory
+                : "[FRD " + AppVersion + " • VODKA 0.9.0] " + T("جاهز.", "Ready.") + "\r\n";
             Grid.SetRow(_txtConsole, 1);
             g.Children.Add(_txtConsole);
             return g;
@@ -876,23 +1218,35 @@ namespace FrdApp
         {
             ScrollViewer sv = CreateScroll();
             StackPanel sp = new StackPanel();
-            sp.Children.Add(CreatePageHeader("التحديثات وحول FRD", "فحص التحديثات الموقّعة رقمياً عبر Cloudflare وحقوق الملكية والتراخيص."));
+            sp.Children.Add(CreatePageHeader(
+                T("التحديثات وحول FRD", "Updates & About FRD"),
+                T("تحديثات رسمية موقّعة رقمياً (RSA-3072 + SHA-256) ومعلومات حقوق الملكية.", "Cryptographically signed updates (RSA-3072 + SHA-256) and licensing information.")));
 
+            // Strictly locked update card — ONLY Check & Install buttons, ZERO editable URLs or links
             Border cUpd = CreateCard();
             StackPanel sUpd = new StackPanel();
-            sUpd.Children.Add(CreateSectionTitle("\uE895", "التحديثات التلقائية المحمية", "يتحقق التطبيق من التوقيع الرقمي RSA-3072 وبصمة SHA-256 وحجم كل ملف قبل التثبيت مع رجوع تلقائي عند الفشل."));
-            _lblUpdateStatus = CreateParagraph("الإصدار الحالي: " + AppVersion + " — اضغط زر التحقق من التحديثات للفحص الآمن.");
+            sUpd.Children.Add(CreateSectionTitle("\uE895",
+                T("التحديثات الرسمية المحمية", "Protected Official Updates"),
+                T("يتصل التطبيق تلقائياً بالسيرفر الرسمي المدمج ويتحقق من التوقيع الرقمي RSA-3072 وبصمة SHA-256 قبل التثبيت.",
+                  "Connected to the built-in official update server with mandatory RSA-3072 signature and SHA-256 verification.")));
+
+            _lblUpdateStatus = CreateParagraph(
+                T("الإصدار الحالي: " + AppVersion + " — اضغط «التحقق من التحديثات» لفحص وجود إصدار أحدث.",
+                  "Current Version: " + AppVersion + " — click 'Check for Updates' to query the official release channel."));
             sUpd.Children.Add(_lblUpdateStatus);
-            _lblUpdateNotes = new TextBlock { FontSize = 12, Foreground = TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
+
+            _lblUpdateNotes = new TextBlock { FontSize = 12.5, Foreground = TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
             sUpd.Children.Add(_lblUpdateNotes);
+
             StackPanel ub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            Button bCheckUpd = CreateButton("التحقق من التحديثات", "FrdPrimaryButton", "\uE72C");
+            Button bCheckUpd = CreateButton(T("التحقق من التحديثات", "Check for Updates"), "FrdPrimaryButton", "\uE72C");
             bCheckUpd.Height = 42;
             bCheckUpd.Click += OnCheckUpdatesClicked;
-            _btnInstallUpdate = CreateButton("تثبيت التحديث الآن", "FrdSecondaryButton", "\uE896");
+
+            _btnInstallUpdate = CreateButton(T("تثبيت التحديث الآن", "Install Update Now"), "FrdVicePlayButton", "\uE896");
             _btnInstallUpdate.Height = 42;
             _btnInstallUpdate.Margin = new Thickness(10, 0, 0, 0);
-            _btnInstallUpdate.IsEnabled = false;
+            _btnInstallUpdate.IsEnabled = (_pendingUpdate != null);
             _btnInstallUpdate.Click += OnInstallUpdateClicked;
             ub.Children.Add(bCheckUpd);
             ub.Children.Add(_btnInstallUpdate);
@@ -900,46 +1254,103 @@ namespace FrdApp
             cUpd.Child = sUpd;
             sp.Children.Add(cUpd);
 
+            // Brand & Copyright Card with Vice emblem
             Border c1 = CreateCard();
             StackPanel s1 = new StackPanel();
-            s1.Children.Add(CreateSectionTitle("\uE946", "FRD Engine " + AppVersion, "Copyright © 2026 Forde_Reter (vdovvt32-hub)"));
-            s1.Children.Add(CreateParagraph("واجهة تحكم وإعدادات مخصصة لجهاز Ryzen 7 9800X3D و RTX 5070: بروفايلات أداء، تبديل DLDSR تلقائي، إدارة المكتبات والإضافات، أدوات فحص الملفات، وتحديثات موقّعة رقمياً عبر Cloudflare."));
-            s1.Children.Add(CreateParagraph("جميع الحقوق لتعديلات وإضافات FRD محفوظة لـ Forde_Reter (https://github.com/vdovvt32-hub)."));
-            Button bRepo = CreateButton("مستودع GitHub", "FrdSecondaryButton", "\uE774");
-            bRepo.HorizontalAlignment = HorizontalAlignment.Left;
-            bRepo.Margin = new Thickness(0, 6, 0, 0);
-            bRepo.Click += delegate { Process.Start("https://github.com/vdovvt32-hub/FRD"); };
-            s1.Children.Add(bRepo);
+            Grid brandHead = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            brandHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            brandHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            brandHead.Children.Add(CreateVicePalmBadge(42));
+            StackPanel bt = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            bt.Children.Add(new TextBlock { Text = "FRD Engine " + AppVersion + " — Vice Edition", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = TextPrimary, HorizontalAlignment = HorizontalAlignment.Left });
+            bt.Children.Add(new TextBlock { Text = "Copyright © 2026 Forde_Reter (vdovvt32-hub)", FontSize = 12, Foreground = VicePink, HorizontalAlignment = HorizontalAlignment.Left });
+            Grid.SetColumn(bt, 1);
+            brandHead.Children.Add(bt);
+            s1.Children.Add(brandHead);
+
+            s1.Children.Add(CreateParagraph(
+                T("مركز تحكم وتشغيل ثنائي اللغة (عربي / إنجليزي) مصمم لأعلى سلاسة واستقرار مع بروفايلات أداء، تبديل DLDSR تلقائي، إدارة المكتبات والإضافات، وتحديثات موقّعة رقمياً.",
+                  "Bilingual (Arabic / English) Windows x64 control center engineered for high-framerate stability, automatic DLDSR switching, SHA-256 runtime management, and RSA-3072 signed updates.")));
+            s1.Children.Add(CreateParagraph(
+                T("جميع الحقوق لتعديلات وإضافات FRD محفوظة لـ Forde_Reter.",
+                  "All rights to original FRD Engine contributions reserved by Forde_Reter.")));
+
+            StackPanel linksRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            Button bSite = CreateButton(T("الموقع الرسمي", "Official Website"), "FrdSecondaryButton", "\uE774");
+            bSite.Click += delegate { try { Process.Start(OfficialSiteUrl); } catch { } };
+            Button bRepo = CreateButton("GitHub", "FrdSecondaryButton", "\uE943");
+            bRepo.Margin = new Thickness(10, 0, 0, 0);
+            bRepo.Click += delegate { try { Process.Start(OfficialRepoUrl); } catch { } };
+            linksRow.Children.Add(bSite);
+            linksRow.Children.Add(bRepo);
+            s1.Children.Add(linksRow);
             c1.Child = s1;
             sp.Children.Add(c1);
 
             Border c2 = CreateCard();
             StackPanel s2 = new StackPanel();
-            s2.Children.Add(CreateSectionTitle("\uE8A5", "التراخيص والمصادر", null));
-            s2.Children.Add(CreateParagraph("محرك التوافق Engine\\FRD-Core.exe مبني على مشروع VODKA 0.9.0 مفتوح المصدر (المشتق من larp)، والمرخّص بموجب GPL-3.0-or-later. نص الترخيص موجود في Engine\\LICENSE وإشعار حقوق الملكية في NOTICE والكود المصدري في مجلد SDK."));
-            s2.Children.Add(CreateParagraph("مكتبات Direct3D 12 Agility SDK و NVIDIA DLSS و Streamline تابعة لشركاتها، وتراخيصها محفوظة بجانب ملفاتها داخل Engine."));
-            StackPanel lb = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            Button bLic = CreateButton("عرض الترخيص", "FrdSecondaryButton", "\uE8A5");
+            s2.Children.Add(CreateSectionTitle("\uE8A5", T("التراخيص والمصادر المفتوحة", "Open-Source Licenses"), null));
+            s2.Children.Add(CreateParagraph(
+                T("نواة التوافق Engine\\FRD-Core.exe مبنية على مشروع VODKA 0.9.0 مفتوح المصدر (المشتق من larp) والمرخّص بموجب GPL-3.0-or-later.",
+                  "The compatibility core Engine\\FRD-Core.exe is based on open-source VODKA 0.9.0 (derived from larp), licensed under GPL-3.0-or-later.")));
+            s2.Children.Add(CreateParagraph(
+                T("مكتبات Direct3D 12 Agility SDK و NVIDIA DLSS و Streamline مملوكة لشركاتها ويتم التحقق منها محلياً ببصمة SHA-256.",
+                  "Direct3D 12 Agility SDK, NVIDIA DLSS, and Streamline belong to their respective owners and are verified locally via SHA-256.")));
+            Button bLic = CreateButton(T("عرض نص ترخيص GPL-3.0", "View GPL-3.0 License"), "FrdSecondaryButton", "\uE8A5");
+            bLic.HorizontalAlignment = HorizontalAlignment.Left;
+            bLic.Margin = new Thickness(0, 6, 0, 0);
             bLic.Click += delegate
             {
                 string lic = Path.Combine(FrdPaths.EngineRoot, "LICENSE");
                 if (File.Exists(lic)) Process.Start("notepad.exe", "\"" + lic + "\"");
             };
-            Button bSdk = CreateButton("مجلد الكود المصدري", "FrdSecondaryButton", "\uE943");
-            bSdk.Margin = new Thickness(8, 0, 0, 0);
-            bSdk.Click += delegate
-            {
-                string sdk = Path.Combine(FrdPaths.AppRoot, "SDK");
-                if (Directory.Exists(sdk)) Process.Start("explorer.exe", "\"" + sdk + "\"");
-            };
-            lb.Children.Add(bLic);
-            lb.Children.Add(bSdk);
-            s2.Children.Add(lb);
+            s2.Children.Add(bLic);
             c2.Child = s2;
             sp.Children.Add(c2);
 
             sv.Content = sp;
             return sv;
+        }
+
+        // =====================================================================
+        //  UPDATES
+        // =====================================================================
+
+        private void ApplyUpdateVisualState()
+        {
+            if (_lastUpdateAvail == null)
+            {
+                SetUpdatePill(null, T("فحص التحديثات", "Update Check"));
+                return;
+            }
+            if (_lastUpdateAvail.Value && _pendingUpdate != null)
+            {
+                SetUpdatePill(true, T("تحديث v" + _pendingUpdate.version, "Update v" + _pendingUpdate.version));
+                if (_btnInstallUpdate != null) _btnInstallUpdate.IsEnabled = true;
+                if (_lblUpdateStatus != null)
+                {
+                    _lblUpdateStatus.Foreground = OkGreen;
+                    _lblUpdateStatus.Text = T(
+                        "يتوفر تحديث رسمي موثق بتوقيع RSA-3072: الإصدار " + _pendingUpdate.version + " (الحالي " + AppVersion + ").",
+                        "Verified RSA-3072 signed update available: v" + _pendingUpdate.version + " (current v" + AppVersion + ").");
+                }
+                if (_lblUpdateNotes != null && !string.IsNullOrWhiteSpace(_pendingUpdate.notes))
+                {
+                    _lblUpdateNotes.Text = T("ملاحظات الإصدار: ", "Release notes: ") + _pendingUpdate.notes;
+                    _lblUpdateNotes.Visibility = Visibility.Visible;
+                }
+            }
+            else
+            {
+                SetUpdatePill(false, T("محدّث v" + AppVersion, "Up to date v" + AppVersion));
+                if (_lblUpdateStatus != null)
+                {
+                    _lblUpdateStatus.Foreground = OkGreen;
+                    _lblUpdateStatus.Text = T(
+                        "أنت تستخدم أحدث إصدار رسمي (" + AppVersion + ") — التوقيع الرقمي سليم.",
+                        "You are running the latest official release (v" + AppVersion + ") — signature verified.");
+                }
+            }
         }
 
         public void SetUpdatePill(bool? available, string label)
@@ -948,119 +1359,77 @@ namespace FrdApp
             if (available == null)
             {
                 _updatePill.Background = Tint(TextMuted, 0.10);
-                _updatePill.BorderBrush = Tint(TextMuted, 0.30);
+                _updatePill.BorderBrush = Tint(TextMuted, 0.28);
                 _updatePillDot.Fill = TextMuted;
                 _updatePillText.Foreground = TextMuted;
-                _updatePillText.Text = string.IsNullOrEmpty(label) ? "جاري فحص التحديثات" : label;
+                _updatePillText.Text = string.IsNullOrEmpty(label) ? T("فحص التحديثات...", "Checking updates...") : label;
                 return;
             }
-            SolidColorBrush col = available.Value ? AccentBright : OkGreen;
+            SolidColorBrush col = available.Value ? VicePink : OkGreen;
             _updatePill.Background = Tint(col, available.Value ? 0.18 : 0.12);
             _updatePill.BorderBrush = Tint(col, available.Value ? 0.65 : 0.45);
             _updatePillDot.Fill = col;
-            _updatePillText.Foreground = available.Value ? B("#BAE6FD") : B("#86EFAC");
+            _updatePillText.Foreground = available.Value ? B("#FBCFE8") : B("#86EFAC");
             _updatePillText.Text = label;
         }
 
         public void CheckUpdatesSilently()
         {
-            string url = FrdUpdater.ResolveServerUrl(_cfg);
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                SetUpdatePill(null, "التحديثات غير مضبوطة");
-                return;
-            }
-            SetUpdatePill(null, "فحص التحديثات...");
+            SetUpdatePill(null, T("فحص التحديثات...", "Checking updates..."));
             ThreadPool.QueueUserWorkItem(delegate
             {
-                UpdateCheckResult r = FrdUpdater.CheckForUpdates(url, AppVersion);
+                UpdateCheckResult r = FrdUpdater.CheckForUpdates(null, AppVersion);
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     if (!r.Ok)
                     {
-                        SetUpdatePill(null, r.SignatureValid ? "السيرفر غير متصل" : "توقيع غير صالح");
+                        SetUpdatePill(null, r.SignatureValid ? T("السيرفر غير متصل", "Offline") : T("توقيع مرفوض", "Bad Signature"));
                         if (_lblUpdateStatus != null)
                         {
                             _lblUpdateStatus.Foreground = r.SignatureValid ? WarnAmber : DangerRed;
-                            _lblUpdateStatus.Text = r.Error;
+                            _lblUpdateStatus.Text = IsAr ? r.Error : (r.ErrorEn ?? r.Error);
                         }
                         return;
                     }
+                    _lastUpdateAvail = r.UpdateAvailable;
+                    _pendingUpdate = r.UpdateAvailable ? r.Manifest : null;
+                    ApplyUpdateVisualState();
                     if (r.UpdateAvailable)
-                    {
-                        _pendingUpdate = r.Manifest;
-                        if (_btnInstallUpdate != null) _btnInstallUpdate.IsEnabled = true;
-                        SetUpdatePill(true, "تحديث جديد v" + r.Manifest.version);
-                        if (_lblUpdateStatus != null)
-                        {
-                            _lblUpdateStatus.Foreground = OkGreen;
-                            _lblUpdateStatus.Text = "يتوفر تحديث جديد موثق بتوقيع RSA-3072: الإصدار " + r.Manifest.version + " (الحالي " + AppVersion + ").";
-                        }
-                        if (_lblUpdateNotes != null && !string.IsNullOrWhiteSpace(r.Manifest.notes))
-                        {
-                            _lblUpdateNotes.Text = "ملاحظات الإصدار: " + r.Manifest.notes;
-                            _lblUpdateNotes.Visibility = Visibility.Visible;
-                        }
-                        SetStatus("يتوفر تحديث جديد موثق: v" + r.Manifest.version + " — افتح صفحة التحديثات للتثبيت.");
-                    }
-                    else
-                    {
-                        SetUpdatePill(false, "محدّث v" + AppVersion);
-                        if (_lblUpdateStatus != null)
-                        {
-                            _lblUpdateStatus.Foreground = OkGreen;
-                            _lblUpdateStatus.Text = "أنت تستخدم أحدث إصدار (" + AppVersion + ") — تم التحقق من التوقيع الرقمي بنجاح.";
-                        }
-                    }
+                        SetStatus(T("يتوفر تحديث جديد موثق: v" + r.Manifest.version, "Verified update available: v" + r.Manifest.version));
                 }));
             });
         }
 
         private void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
         {
-            string url = FrdUpdater.ResolveServerUrl(_cfg);
             _pendingUpdate = null;
-            _btnInstallUpdate.IsEnabled = false;
-            _lblUpdateNotes.Visibility = Visibility.Collapsed;
+            _lastUpdateAvail = null;
+            if (_btnInstallUpdate != null) _btnInstallUpdate.IsEnabled = false;
+            if (_lblUpdateNotes != null) _lblUpdateNotes.Visibility = Visibility.Collapsed;
             _lblUpdateStatus.Foreground = TextMuted;
-            _lblUpdateStatus.Text = "جاري فحص السيرفر والتحقق من التوقيع الرقمي...";
-            SetUpdatePill(null, "فحص التحديثات...");
-            SetStatus("جاري فحص التحديثات...");
+            _lblUpdateStatus.Text = T("جاري الاتصال بالسيرفر الرسمي والتحقق من التوقيع الرقمي...", "Contacting official update server and verifying RSA-3072 signature...");
+            SetUpdatePill(null, T("فحص التحديثات...", "Checking updates..."));
+            SetStatus(T("جاري التحقق من التحديثات...", "Checking for updates..."));
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                UpdateCheckResult r = FrdUpdater.CheckForUpdates(url, AppVersion);
+                UpdateCheckResult r = FrdUpdater.CheckForUpdates(null, AppVersion);
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     if (!r.Ok)
                     {
                         _lblUpdateStatus.Foreground = r.SignatureValid ? WarnAmber : DangerRed;
-                        _lblUpdateStatus.Text = r.Error;
-                        SetUpdatePill(null, r.SignatureValid ? "تعذّر الاتصال" : "توقيع غير صالح");
-                        SetStatus("تعذّر إكمال فحص التحديثات.");
+                        _lblUpdateStatus.Text = IsAr ? r.Error : (r.ErrorEn ?? r.Error);
+                        SetUpdatePill(null, r.SignatureValid ? T("تعذّر الاتصال", "Connection failed") : T("توقيع مرفوض", "Bad Signature"));
+                        SetStatus(T("تعذّر إكمال فحص التحديثات.", "Update check failed."));
                         return;
                     }
-                    if (r.UpdateAvailable)
-                    {
-                        _pendingUpdate = r.Manifest;
-                        _btnInstallUpdate.IsEnabled = true;
-                        _lblUpdateStatus.Foreground = OkGreen;
-                        _lblUpdateStatus.Text = "يتوفر تحديث جديد موثق بتوقيع RSA-3072: الإصدار " + r.Manifest.version + " (الحالي " + AppVersion + ").";
-                        SetUpdatePill(true, "تحديث جديد v" + r.Manifest.version);
-                        if (!string.IsNullOrWhiteSpace(r.Manifest.notes))
-                        {
-                            _lblUpdateNotes.Text = "ملاحظات الإصدار: " + r.Manifest.notes;
-                            _lblUpdateNotes.Visibility = Visibility.Visible;
-                        }
-                        SetStatus("يتوفر تحديث جديد موثق: v" + r.Manifest.version);
-                    }
-                    else
-                    {
-                        _lblUpdateStatus.Foreground = OkGreen;
-                        _lblUpdateStatus.Text = "أنت تستخدم أحدث إصدار (" + AppVersion + ") — التوقيع الرقمي للسيرفر سليم.";
-                        SetUpdatePill(false, "محدّث v" + AppVersion);
-                        SetStatus("التطبيق محدّث لأحدث إصدار.");
-                    }
+                    _lastUpdateAvail = r.UpdateAvailable;
+                    _pendingUpdate = r.UpdateAvailable ? r.Manifest : null;
+                    ApplyUpdateVisualState();
+                    SetStatus(r.UpdateAvailable
+                        ? T("يتوفر تحديث جديد موثق: v" + r.Manifest.version, "Verified update available: v" + r.Manifest.version)
+                        : T("التطبيق محدّث لأحدث إصدار.", "FRD Engine is up to date."));
                 }));
             });
         }
@@ -1071,37 +1440,97 @@ namespace FrdApp
             UpdateManifest target = _pendingUpdate;
             _btnInstallUpdate.IsEnabled = false;
             _lblUpdateStatus.Foreground = TextMuted;
-            _lblUpdateStatus.Text = "جاري تنزيل التحديث والتحقق من بصمة SHA-256...";
+            _lblUpdateStatus.Text = T("جاري تنزيل التحديث الموثق والتحقق من بصمة SHA-256...", "Downloading signed update and verifying SHA-256 checksum...");
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool restart = false;
                 string err = null;
                 try { FrdUpdater.DownloadAndStageUpdate(target, AppendLog, out restart); }
-                catch (Exception ex) { err = ex.Message; AppendLog("[خطأ التحديث] " + ex.Message); }
+                catch (Exception ex) { err = ex.Message; AppendLog("[Update Error] " + ex.Message); }
 
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     if (err != null)
                     {
                         _lblUpdateStatus.Foreground = DangerRed;
-                        _lblUpdateStatus.Text = "فشل التحديث (تم الحفاظ على النسخة الحالية): " + err;
+                        _lblUpdateStatus.Text = T("فشل التحديث (تم الحفاظ على النسخة الحالية): ", "Update failed (current version preserved): ") + err;
                         _btnInstallUpdate.IsEnabled = true;
-                        SetStatus("فشل تثبيت التحديث.");
+                        SetStatus(T("فشل تثبيت التحديث.", "Update installation failed."));
                         return;
                     }
                     _lblUpdateStatus.Foreground = OkGreen;
                     _lblUpdateStatus.Text = restart
-                        ? "تم توثيق التحديث بنجاح! جاري إعادة تشغيل FRD..."
-                        : "تم تثبيت التحديث والتحقق منه بنجاح.";
+                        ? T("تم توثيق التحديث بنجاح! جاري إعادة تشغيل FRD...", "Update verified! Restarting FRD Engine...")
+                        : T("تم تثبيت التحديث بنجاح.", "Update installed successfully.");
                     if (restart) Close();
                 }));
             });
         }
 
         // =====================================================================
-        //  DATA
+        //  DATA & BINDINGS PRESETS
         // =====================================================================
+
+        private void LoadBindingsPresetToControls()
+        {
+            if (_cmbMouseSens == null) return;
+            string sens = "0.135";
+            bool menuMouse = true;
+            bool kbDrive = true;
+            if (File.Exists(FrdPaths.BindingsIni))
+            {
+                try
+                {
+                    string[] lines = File.ReadAllLines(FrdPaths.BindingsIni, Encoding.UTF8);
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        string line = lines[i].Trim();
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string k = line.Substring(0, eq).Trim();
+                        string v = line.Substring(eq + 1).Trim();
+                        if (k.Equals("Sensitivity", StringComparison.OrdinalIgnoreCase)) sens = v;
+                        else if (k.Equals("MenuMouse", StringComparison.OrdinalIgnoreCase)) menuMouse = (v != "0");
+                        else if (k.Equals("KeyboardDriving", StringComparison.OrdinalIgnoreCase)) kbDrive = (v != "0");
+                    }
+                }
+                catch { }
+            }
+            SelectCombo(_cmbMouseSens, sens);
+            if (_chkMenuMouse != null) _chkMenuMouse.IsChecked = menuMouse;
+            if (_chkKeyboardDriving != null) _chkKeyboardDriving.IsChecked = kbDrive;
+        }
+
+        private void ApplyStructuredBindingsPreset(bool resetDefault)
+        {
+            if (resetDefault && File.Exists(FrdPaths.BindingsIni))
+            {
+                try { File.Delete(FrdPaths.BindingsIni); } catch { }
+                FrdStorage.Load();
+                return;
+            }
+            string sens = GetCombo(_cmbMouseSens, "0.135");
+            string mm = (_chkMenuMouse != null && _chkMenuMouse.IsChecked == true) ? "1" : "0";
+            string kd = (_chkKeyboardDriving != null && _chkKeyboardDriving.IsChecked == true) ? "1" : "0";
+
+            if (!File.Exists(FrdPaths.BindingsIni)) FrdStorage.Load();
+            try
+            {
+                string[] lines = File.ReadAllLines(FrdPaths.BindingsIni, Encoding.UTF8);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    int eq = lines[i].IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = lines[i].Substring(0, eq).Trim();
+                    if (k.Equals("Sensitivity", StringComparison.OrdinalIgnoreCase)) lines[i] = "Sensitivity = " + sens;
+                    else if (k.Equals("MenuMouse", StringComparison.OrdinalIgnoreCase)) lines[i] = "MenuMouse = " + mm;
+                    else if (k.Equals("KeyboardDriving", StringComparison.OrdinalIgnoreCase)) lines[i] = "KeyboardDriving = " + kd;
+                }
+                File.WriteAllLines(FrdPaths.BindingsIni, lines, new UTF8Encoding(false));
+            }
+            catch { }
+        }
 
         private void LoadConfigToControls()
         {
@@ -1131,6 +1560,7 @@ namespace FrdApp
             SelectCombo(_cmbDsInput, _cfg.DsInput);
             SelectCombo(_cmbDsTriggers, _cfg.DsTriggerStrength);
             _chkDsHaptics.IsChecked = _cfg.DsHaptics;
+            LoadBindingsPresetToControls();
 
             SelectCombo(_cmbUpscaler, GetSetting("upscaler", "dlss"));
             SelectCombo(_cmbUpscalerMode, GetSetting("upscaler_mode", "quality"));
@@ -1167,7 +1597,7 @@ namespace FrdApp
             finally { _loading = false; }
             FrdStorage.Save(_cfg);
             RefreshDashboard();
-            SetStatus("تم تفعيل البروفايل: " + _cfg.ActiveProfile);
+            SetStatus(T("تم تفعيل البروفايل: ", "Activated profile: ") + _cfg.ActiveProfile);
         }
 
         public void SaveControlsToConfig()
@@ -1193,6 +1623,7 @@ namespace FrdApp
             _cfg.DsInput = GetCombo(_cmbDsInput, "auto");
             _cfg.DsTriggerStrength = GetCombo(_cmbDsTriggers, "strong");
             _cfg.DsHaptics = _chkDsHaptics.IsChecked == true;
+            ApplyStructuredBindingsPreset(false);
 
             _cfg.Settings["upscaler"] = GetCombo(_cmbUpscaler, "dlss");
             _cfg.Settings["upscaler_mode"] = GetCombo(_cmbUpscalerMode, "quality");
@@ -1220,14 +1651,12 @@ namespace FrdApp
         {
             if (_tileCpuValue == null) return;
             string cpu = ShortCpu(FrdNative.GetCpuName());
-            string cpuVendor = cpu.StartsWith("AMD ", StringComparison.OrdinalIgnoreCase) ? "AMD" : (cpu.StartsWith("Intel", StringComparison.OrdinalIgnoreCase) ? "Intel" : "");
             _tileCpuValue.Text = Regex.Replace(cpu, @"^(AMD|Intel\(R\) Core\(TM\)|Intel)\s+", "", RegexOptions.IgnoreCase);
-            _tileCpuSub.Text = Environment.ProcessorCount + " خيط معالجة";
+            _tileCpuSub.Text = Environment.ProcessorCount + T(" خيط معالجة", " Threads");
 
             bool dual;
             string gpu = FrdNative.GetGpuSummary(out dual);
             string gpuName = SplitFirst(gpu);
-            string gpuVendor = gpuName.StartsWith("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "NVIDIA" : "";
             _tileGpuValue.Text = Regex.Replace(gpuName, @"^(NVIDIA\s+GeForce|NVIDIA|AMD Radeon\(TM\)|AMD)\s+", "", RegexOptions.IgnoreCase);
             string gpuRest = SplitRest(gpu);
             _tileGpuSub.Text = gpuRest.Length > 0 ? gpuRest : "Direct3D 12";
@@ -1236,32 +1665,38 @@ namespace FrdApp
             FrdNative.DEVMODEW dl;
             bool dldsr = FrdNative.FindDisplayMode(2560, 1440, 165, out dl);
             _tileDispValue.FlowDirection = FlowDirection.LeftToRight;
-            _tileDispValue.TextAlignment = TextAlignment.Right;
+            _tileDispValue.TextAlignment = IsAr ? TextAlignment.Right : TextAlignment.Left;
             _tileDispValue.Text = d.dmPelsWidth + " × " + d.dmPelsHeight;
             _tileDispSub.Text = dldsr
-                ? "1440p DLDSR متاحة"
+                ? T("1440p DLDSR متاحة", "1440p DLDSR Ready")
                 : (d.dmPelsWidth < 2560
-                    ? "NVIDIA DSR غير متاح؛ أعلى وضع ظاهر " + d.dmPelsWidth + "×" + d.dmPelsHeight + " @ " + d.dmDisplayFrequency + "Hz"
-                    : "دقة الشاشة الأصلية @ " + d.dmDisplayFrequency + "Hz");
+                    ? T("تردد " + d.dmDisplayFrequency + "Hz (فعّل DSR لـ 1440p)", d.dmDisplayFrequency + "Hz Native (Enable DSR for 1440p)")
+                    : T("دقة أصلية @ " + d.dmDisplayFrequency + "Hz", "Native @ " + d.dmDisplayFrequency + "Hz"));
 
-            string profileName = _rbSilent.IsChecked == true ? "هادئ وبارد" : (_rbPeak.IsChecked == true ? "أقصى سلاسة" : "متوازن");
-            _heroProfileChip.Text = "البروفايل: " + profileName + "  •  " + GetSetting("frame_rate", "60") + " أساسي × DLSS " + GetSetting("frame_generation", "2x");
+            string profileName = _rbSilent.IsChecked == true
+                ? T("هادئ وبارد", "Silent & Cool")
+                : (_rbPeak.IsChecked == true ? T("أقصى سلاسة", "Vice Peak") : T("متوازن", "Balanced"));
+            _heroProfileChip.Text = T(
+                "البروفايل: " + profileName + "  •  " + GetSetting("frame_rate", "60") + " أساسي × DLSS " + GetSetting("frame_generation", "2x"),
+                "Profile: " + profileName + "  •  " + GetSetting("frame_rate", "60") + " Base × DLSS " + GetSetting("frame_generation", "2x"));
 
             bool gameOk = IsGameDirValid();
             if (_activeProcess != null && !_activeProcess.HasExited)
             {
-                _heroTitle.Text = "اللعبة تعمل الآن";
-                _heroSub.Text = "يمكنك متابعة المخرجات من صفحة سجل المحرك.";
+                _heroTitle.Text = T("اللعبة قيد التشغيل", "Game Session Active");
+                _heroSub.Text = T("يمكنك متابعة سجل المحرك المباشر من القائمة الجانبية.", "Monitor live runtime telemetry from the Engine Log tab.");
             }
             else if (gameOk)
             {
-                _heroTitle.Text = "جاهز للانطلاق";
-                _heroSub.Text = "الدقة " + GetCombo(_cmbResolution, _cfg.Resolution) + " • " + GetCombo(_cmbConsole, _cfg.ConsoleModel) + " • DLSS " + GetSetting("upscaler_mode", "quality");
+                _heroTitle.Text = T("جاهز للانطلاق", "Ready to Launch");
+                _heroSub.Text = T(
+                    "الدقة " + GetCombo(_cmbResolution, _cfg.Resolution) + " • " + GetCombo(_cmbConsole, _cfg.ConsoleModel) + " • DLSS " + GetSetting("upscaler_mode", "quality"),
+                    "Output " + GetCombo(_cmbResolution, _cfg.Resolution) + " • " + GetCombo(_cmbConsole, _cfg.ConsoleModel) + " • DLSS " + GetSetting("upscaler_mode", "quality"));
             }
             else
             {
-                _heroTitle.Text = "خطوة واحدة وتبدأ";
-                _heroSub.Text = "اختر مجلد اللعبة من الأسفل، وبعدها اضغط تشغيل.";
+                _heroTitle.Text = T("خطوة واحدة وتبدأ", "One Step to Launch");
+                _heroSub.Text = T("اضغط «استعراض» بالأسفل لاختيار مجلد اللعبة، ثم اضغط تشغيل.", "Click 'Browse' below to select your game folder, then hit PLAY GAME.");
             }
         }
 
@@ -1272,12 +1707,13 @@ namespace FrdApp
         private void BrowseGameFolder(object sender, RoutedEventArgs e)
         {
             System.Windows.Forms.OpenFileDialog dlg = new System.Windows.Forms.OpenFileDialog();
-            dlg.Title = "اختر ملف اللعبة game_scarlett_master.exe";
+            dlg.Title = T("اختر ملف اللعبة game_scarlett_master.exe", "Select game_scarlett_master.exe");
             dlg.Filter = "game_scarlett_master.exe|game_scarlett_master.exe|Executables (*.exe)|*.exe";
             if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
-                _txtGameDir.Text = Path.GetDirectoryName(dlg.FileName);
+                _txtGameDir.Text = System.IO.Path.GetDirectoryName(dlg.FileName);
                 SaveControlsToConfig();
+                ValidateGameDir();
                 RefreshDashboard();
             }
         }
@@ -1285,7 +1721,7 @@ namespace FrdApp
         private bool IsGameDirValid()
         {
             string dir = (_txtGameDir.Text ?? "").Trim();
-            return dir.Length > 0 && File.Exists(Path.Combine(dir, "game_scarlett_master.exe"));
+            return dir.Length > 0 && File.Exists(System.IO.Path.Combine(dir, "game_scarlett_master.exe"));
         }
 
         private bool ValidateGameDir()
@@ -1294,15 +1730,15 @@ namespace FrdApp
             string dir = (_txtGameDir.Text ?? "").Trim();
             if (dir.Length == 0)
             {
-                SetGameStatus("\uE7BA", "لم يتم اختيار مجلد اللعبة بعد.", WarnAmber);
+                SetGameStatus("\uE7BA", T("لم يتم اختيار مجلد اللعبة بعد.", "No game directory selected yet."), WarnAmber);
                 return false;
             }
             if (IsGameDirValid())
             {
-                SetGameStatus("\uE73E", "تم العثور على game_scarlett_master.exe", OkGreen);
+                SetGameStatus("\uE73E", T("تم التحقق من وجود game_scarlett_master.exe", "Verified game_scarlett_master.exe"), OkGreen);
                 return true;
             }
-            SetGameStatus("\uE711", "لا يوجد game_scarlett_master.exe في هذا المجلد.", DangerRed);
+            SetGameStatus("\uE711", T("الملف game_scarlett_master.exe غير موجود في هذا المجلد.", "game_scarlett_master.exe was not found in this folder."), DangerRed);
             return false;
         }
 
@@ -1322,11 +1758,11 @@ namespace FrdApp
             psi.EnvironmentVariables["LARP_DATA_DIR"] = FrdPaths.DataDir;
             psi.EnvironmentVariables["LARP_CACHE_DIR"] = FrdPaths.CacheDir;
             psi.EnvironmentVariables["LARP_SHADER_REPLACE"] = FrdPaths.ShaderReplaceDir;
-            psi.EnvironmentVariables["LARP_DLSS_PATH"] = Path.Combine(FrdPaths.EngineRoot, "dlss");
-            psi.EnvironmentVariables["LARP_FSR_PATH"] = Path.Combine(FrdPaths.EngineRoot, "fsr");
-            psi.EnvironmentVariables["LARP_XESS_PATH"] = Path.Combine(FrdPaths.EngineRoot, "xess");
-            string slDir = Path.Combine(FrdPaths.EngineRoot, "streamline");
-            if (File.Exists(Path.Combine(slDir, "sl.interposer.dll"))) psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = slDir;
+            psi.EnvironmentVariables["LARP_DLSS_PATH"] = System.IO.Path.Combine(FrdPaths.EngineRoot, "dlss");
+            psi.EnvironmentVariables["LARP_FSR_PATH"] = System.IO.Path.Combine(FrdPaths.EngineRoot, "fsr");
+            psi.EnvironmentVariables["LARP_XESS_PATH"] = System.IO.Path.Combine(FrdPaths.EngineRoot, "xess");
+            string slDir = System.IO.Path.Combine(FrdPaths.EngineRoot, "streamline");
+            if (File.Exists(System.IO.Path.Combine(slDir, "sl.interposer.dll"))) psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = slDir;
 
             psi.EnvironmentVariables["LARP_MNK_BINDINGS"] = FrdPaths.BindingsIni;
             string launchResolution = _cfg.Resolution;
@@ -1338,11 +1774,10 @@ namespace FrdApp
                 if (requested.Length == 2 && uint.TryParse(requested[0], out requestedWidth)
                     && uint.TryParse(requested[1], out requestedHeight)
                     && current.dmPelsWidth > 0 && current.dmPelsHeight > 0
-                    && (requestedWidth > current.dmPelsWidth || requestedHeight > current.dmPelsHeight)
-                    && (requestedWidth != current.dmPelsWidth || requestedHeight != current.dmPelsHeight))
+                    && (requestedWidth > current.dmPelsWidth || requestedHeight > current.dmPelsHeight))
                 {
                     launchResolution = current.dmPelsWidth + "x" + current.dmPelsHeight;
-                    AppendLog("[FRD] وضع " + _cfg.Resolution + " غير مفعّل في تعريف الشاشة؛ أستخدم " + launchResolution + " حتى لا تُقص الصورة.");
+                    AppendLog("[FRD] Display mode " + _cfg.Resolution + " inactive; falling back to " + launchResolution + ".");
                 }
             }
             psi.EnvironmentVariables["LARP_RESOLUTION"] = launchResolution;
@@ -1399,17 +1834,23 @@ namespace FrdApp
             SaveControlsToConfig();
             if (!ValidateGameDir())
             {
-                MessageBox.Show(this, "اختر مجلد اللعبة الذي يحتوي على game_scarlett_master.exe أولاً.", "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this,
+                    T("اختر مجلد اللعبة الذي يحتوي على game_scarlett_master.exe أولاً.", "Please select your game directory containing game_scarlett_master.exe first."),
+                    "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (!File.Exists(FrdPaths.CoreExe))
             {
-                MessageBox.Show(this, "لم يتم العثور على Engine\\FRD-Core.exe.", "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this,
+                    T("لم يتم العثور على Engine\\FRD-Core.exe.", "Engine\\FRD-Core.exe is missing."),
+                    "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
             if (!FrdRuntimes.AllCoreRuntimesVerified())
             {
-                if (MessageBox.Show(this, "بعض مكتبات التشغيل ناقصة. تريد تحميلها الآن؟", "FRD Engine", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (MessageBox.Show(this,
+                    T("بعض مكتبات التشغيل الأساسية ناقصة. هل تريد تحميلها وتوثيقها الآن؟", "Some required runtime libraries are missing. Download and verify them now?"),
+                    "FRD Engine", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
                     SelectTab(4);
                     OnRepairRuntimesClicked(null, null);
@@ -1428,12 +1869,12 @@ namespace FrdApp
                     if (FrdNative.FindDisplayMode(2560, 1440, 165, out target) && FrdNative.ApplyDisplayMode(target))
                     {
                         _displaySwitched = true;
-                        AppendLog(string.Format("[FRD] الشاشة على DLDSR 2560x1440 @ {0}Hz.", target.dmDisplayFrequency));
+                        AppendLog(string.Format("[FRD] Switched display to DLDSR 2560x1440 @ {0}Hz.", target.dmDisplayFrequency));
                     }
                 }
             }
 
-            string gameExe = Path.Combine(_cfg.GameDir, "game_scarlett_master.exe");
+            string gameExe = System.IO.Path.Combine(_cfg.GameDir, "game_scarlett_master.exe");
             StringBuilder args = new StringBuilder();
             args.Append("run \"").Append(gameExe).Append("\" --execute --console ").Append(_cfg.ConsoleModel);
             if (_cfg.SkipIntro) args.Append(" -- -skipToIIS");
@@ -1447,7 +1888,7 @@ namespace FrdApp
             SaveControlsToConfig();
             if (!ValidateGameDir())
             {
-                MessageBox.Show(this, "اختر مجلد اللعبة أولاً.", "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, T("اختر مجلد اللعبة أولاً.", "Select your game folder first."), "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             SelectTab(7);
@@ -1477,8 +1918,8 @@ namespace FrdApp
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     RestoreDisplayIfNeeded();
-                    SetButtonContent(_btnPlay, "\uE768", "تشغيل اللعبة");
-                    _btnPlay.SetResourceReference(StyleProperty, "FrdPrimaryButton");
+                    SetButtonContent(_btnPlay, "\uE768", T("تشغيل اللعبة", "PLAY GAME"));
+                    _btnPlay.SetResourceReference(StyleProperty, "FrdVicePlayButton");
                     _btnPrepare.IsEnabled = true;
                     if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                     int code = 0;
@@ -1486,7 +1927,7 @@ namespace FrdApp
                     _activeProcess = null;
                     SetEngineState(false);
                     RefreshDashboard();
-                    SetStatus("انتهت جلسة المحرك (رمز الخروج " + code + ").");
+                    SetStatus(T("انتهت جلسة المحرك (رمز الخروج " + code + ").", "Engine session exited (code " + code + ")."));
                 }));
             };
             p.Start();
@@ -1496,13 +1937,13 @@ namespace FrdApp
 
             if (isPlay)
             {
-                SetButtonContent(_btnPlay, "\uE71A", "إيقاف اللعبة");
+                SetButtonContent(_btnPlay, "\uE71A", T("إيقاف اللعبة", "STOP GAME"));
                 _btnPlay.SetResourceReference(StyleProperty, "FrdDangerButton");
             }
             _btnPrepare.IsEnabled = false;
             SetEngineState(true);
             RefreshDashboard();
-            SetStatus(isPlay ? "اللعبة قيد التشغيل..." : "جاري تحضير المظللات...");
+            SetStatus(isPlay ? T("اللعبة قيد التشغيل...", "Game is running...") : T("جاري تحضير المظللات...", "Pre-warming shader cache..."));
         }
 
         private void RestoreDisplayIfNeeded()
@@ -1510,7 +1951,7 @@ namespace FrdApp
             if (!_displaySwitched) return;
             FrdNative.ApplyDisplayMode(_originalDisplay);
             _displaySwitched = false;
-            AppendLog(string.Format("[FRD] استعادة دقة سطح المكتب {0}x{1} @ {2}Hz.", _originalDisplay.dmPelsWidth, _originalDisplay.dmPelsHeight, _originalDisplay.dmDisplayFrequency));
+            AppendLog(string.Format("[FRD] Restored desktop display {0}x{1} @ {2}Hz.", _originalDisplay.dmPelsWidth, _originalDisplay.dmPelsHeight, _originalDisplay.dmDisplayFrequency));
         }
 
         private void OnWindowClosing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -1521,9 +1962,12 @@ namespace FrdApp
 
         private void SetEngineState(bool running)
         {
-            _engineDot.Fill = running ? OkGreen : TextDim;
-            _engineText.Text = running ? "المحرك يعمل" : "المحرك متوقف";
-            _engineText.Foreground = running ? B("#86EFAC") : TextMuted;
+            if (_engineDot != null) _engineDot.Fill = running ? OkGreen : TextDim;
+            if (_engineText != null)
+            {
+                _engineText.Text = running ? T("المحرك يعمل", "Engine Running") : T("المحرك متوقف", "Engine Idle");
+                _engineText.Foreground = running ? B("#86EFAC") : TextMuted;
+            }
         }
 
         // =====================================================================
@@ -1539,18 +1983,20 @@ namespace FrdApp
             List<KeyValuePair<string, bool>> items = new List<KeyValuePair<string, bool>>();
             foreach (string f in Directory.GetFiles(FrdPaths.ModsDir))
             {
-                string ext = Path.GetExtension(f).ToLowerInvariant();
+                string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
                 if (ext == ".dll" || ext == ".asi") items.Add(new KeyValuePair<string, bool>(f, true));
             }
             foreach (string f in Directory.GetFiles(FrdPaths.DisabledModsDir))
             {
-                string ext = Path.GetExtension(f).ToLowerInvariant();
+                string ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
                 if (ext == ".dll" || ext == ".asi") items.Add(new KeyValuePair<string, bool>(f, false));
             }
 
             if (items.Count == 0)
             {
-                _modsListPanel.Children.Add(CreateEmptyState("\uEA86", "لا توجد إضافات حالياً", "اضغط إضافة لاختيار ملف .dll أو .asi"));
+                _modsListPanel.Children.Add(CreateEmptyState("\uEA86",
+                    T("لا توجد إضافات مثبتة حالياً", "No Mods Installed"),
+                    T("اضغط «إضافة ملف» لاختيار إضافة .dll أو .asi", "Click 'Add Mod' to install a .dll or .asi plugin")));
                 return;
             }
 
@@ -1558,22 +2004,22 @@ namespace FrdApp
             {
                 string path = item.Key;
                 bool enabled = item.Value;
-                string name = Path.GetFileName(path);
+                string name = System.IO.Path.GetFileName(path);
                 Border row = CreateRow();
                 Grid g = new Grid();
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.Children.Add(CreateIconBadge("\uEA86", enabled ? AccentCyan : TextDim));
-                StackPanel info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-                info.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, Foreground = enabled ? TextPrimary : TextMuted, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
-                info.Children.Add(new TextBlock { Text = enabled ? "مفعّلة" : "معطّلة", FontSize = 11.5, Foreground = enabled ? OkGreen : TextDim });
+                StackPanel info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+                info.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, Foreground = enabled ? TextPrimary : TextMuted, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = IsAr ? HorizontalAlignment.Right : HorizontalAlignment.Left });
+                info.Children.Add(new TextBlock { Text = enabled ? T("مفعّلة", "Enabled") : T("معطّلة", "Disabled"), FontSize = 11.5, Foreground = enabled ? OkGreen : TextDim });
                 Grid.SetColumn(info, 1);
                 g.Children.Add(info);
-                Button toggle = CreateButton(enabled ? "تعطيل" : "تفعيل", enabled ? "FrdSecondaryButton" : "FrdPrimaryButton", null);
+                Button toggle = CreateButton(enabled ? T("تعطيل", "Disable") : T("تفعيل", "Enable"), enabled ? "FrdSecondaryButton" : "FrdPrimaryButton", null);
                 toggle.Click += delegate
                 {
-                    string dst = enabled ? Path.Combine(FrdPaths.DisabledModsDir, name) : Path.Combine(FrdPaths.ModsDir, name);
+                    string dst = enabled ? System.IO.Path.Combine(FrdPaths.DisabledModsDir, name) : System.IO.Path.Combine(FrdPaths.ModsDir, name);
                     if (File.Exists(dst)) File.Delete(dst);
                     File.Move(path, dst);
                     RefreshModsList();
@@ -1600,6 +2046,7 @@ namespace FrdApp
 
         private void RenderRuntimes()
         {
+            if (_runtimesPanel == null) return;
             int okCount = 0;
             _runtimesPanel.Children.Clear();
             for (int i = 0; i < FrdRuntimes.Components.Length; i++)
@@ -1613,12 +2060,12 @@ namespace FrdApp
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 g.Children.Add(CreateIconBadge("\uE7B8", ok ? OkGreen : WarnAmber));
-                StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-                left.Children.Add(new TextBlock { Text = c.Title, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
-                left.Children.Add(new TextBlock { Text = "Engine\\" + c.RelativeFile + "   SHA-256 " + c.ExpectedSha256.Substring(0, 12) + "…", FontSize = 11, Foreground = TextDim, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
+                StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+                left.Children.Add(new TextBlock { Text = c.Title, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = IsAr ? HorizontalAlignment.Right : HorizontalAlignment.Left });
+                left.Children.Add(new TextBlock { Text = "Engine\\" + c.RelativeFile + "   SHA-256 " + c.ExpectedSha256.Substring(0, 12) + "…", FontSize = 11, Foreground = TextDim, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = IsAr ? HorizontalAlignment.Right : HorizontalAlignment.Left });
                 Grid.SetColumn(left, 1);
                 g.Children.Add(left);
-                Border chip = CreateStatusChip(ok ? "موثقة" : "ناقصة", ok ? OkGreen : WarnAmber);
+                Border chip = CreateStatusChip(ok ? T("موثقة", "Verified") : T("ناقصة", "Missing"), ok ? OkGreen : WarnAmber);
                 Grid.SetColumn(chip, 2);
                 g.Children.Add(chip);
                 row.Child = g;
@@ -1628,8 +2075,8 @@ namespace FrdApp
             SetRuntimePill(okCount == total);
             if (_tileRtValue != null)
             {
-                _tileRtValue.Text = okCount + " / " + total + " موثقة";
-                _tileRtSub.Text = okCount == total ? "كل المكتبات جاهزة" : "افتح صفحة المكتبات للإصلاح";
+                _tileRtValue.Text = okCount + " / " + total + T(" موثقة", " Verified");
+                _tileRtSub.Text = okCount == total ? T("كل المكتبات جاهزة", "All SHA-256 OK") : T("افتح المكتبات للإصلاح", "Open Runtimes to repair");
             }
         }
 
@@ -1639,11 +2086,11 @@ namespace FrdApp
             if (ok == null)
             {
                 _runtimePill.Background = Tint(TextMuted, 0.10);
-                _runtimePill.BorderBrush = Tint(TextMuted, 0.35);
+                _runtimePill.BorderBrush = Tint(TextMuted, 0.30);
                 _runtimePillDot.Fill = TextMuted;
                 _runtimePillText.Foreground = TextMuted;
-                _runtimePillText.Text = "جاري فحص المكتبات";
-                if (_tileRtValue != null) { _tileRtValue.Text = "جاري الفحص..."; _tileRtSub.Text = "SHA-256"; }
+                _runtimePillText.Text = T("فحص المكتبات...", "Checking Runtimes...");
+                if (_tileRtValue != null) { _tileRtValue.Text = T("جاري الفحص...", "Checking..."); _tileRtSub.Text = "SHA-256"; }
                 return;
             }
             SolidColorBrush col = ok.Value ? OkGreen : WarnAmber;
@@ -1651,22 +2098,22 @@ namespace FrdApp
             _runtimePill.BorderBrush = Tint(col, 0.45);
             _runtimePillDot.Fill = col;
             _runtimePillText.Foreground = ok.Value ? B("#86EFAC") : B("#FCD34D");
-            _runtimePillText.Text = ok.Value ? "المكتبات موثقة" : "مكتبات ناقصة";
+            _runtimePillText.Text = ok.Value ? T("المكتبات موثقة", "Runtimes Verified") : T("مكتبات ناقصة", "Runtimes Missing");
         }
 
         private void OnRepairRuntimesClicked(object sender, RoutedEventArgs e)
         {
-            SetStatus("جاري فحص وتحميل المكتبات...");
+            SetStatus(T("جاري فحص وتحميل المكتبات الرسمية...", "Downloading and verifying runtimes..."));
             SetRuntimePill(null);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string err = null;
                 try { FrdRuntimes.RepairMissingRuntimes(delegate(string msg) { AppendLog(msg); }); }
-                catch (Exception ex) { err = ex.Message; AppendLog("[خطأ] " + ex.Message); }
+                catch (Exception ex) { err = ex.Message; AppendLog("[Error] " + ex.Message); }
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     RefreshRuntimeStatus(true);
-                    SetStatus(err == null ? "اكتمل فحص المكتبات." : "تعذّر تحميل مكتبة: " + err);
+                    SetStatus(err == null ? T("اكتمل توثيق المكتبات.", "All runtimes verified.") : T("تعذّر تحميل مكتبة: ", "Failed: ") + err);
                 }));
             });
         }
@@ -1688,14 +2135,20 @@ namespace FrdApp
             FrdNative.DEVMODEW dl;
             bool dldsr = FrdNative.FindDisplayMode(2560, 1440, 165, out dl);
 
-            AddCheckRow("\uE950", "المعالج", ShortCpu(FrdNative.GetCpuName()), true, "متوافق");
-            AddCheckRow("\uE7F4", "كرت الشاشة", gpu, true, "جاهز");
-            AddCheckRow("\uE945", "تثبيت المحرك على الكرت الأقوى", dual ? "يوجد كرت مدمج + كرت منفصل" : "كرت واحد", pinned, pinned ? "مثبّت" : "يحتاج تثبيت");
-            AddCheckRow("\uE9F5", "جدولة الكرت بالعتاد (HAGS)", "مطلوبة لتوليد الإطارات DLSS", hags, hags ? "مفعّلة" : "غير مفعّلة");
-            AddCheckRow("\uE964", "الذاكرة والـ Pagefile", string.Format("RAM {0:F0} GB  •  المجموع مع Pagefile {1:F0} GB", ramGb, commitGb), commitGb >= 30.0, commitGb >= 30.0 ? "كافية" : "يُفضّل زيادتها");
-            AddCheckRow("\uE7F8", "الشاشة و DLDSR", string.Format("الحالية {0}×{1} @ {2}Hz", cur.dmPelsWidth, cur.dmPelsHeight, cur.dmDisplayFrequency), dldsr || cur.dmPelsWidth >= 2560, dldsr ? "DLDSR متاحة" : "فعّل DSR 2.25x من لوحة NVIDIA");
-            if (cur.dmDisplayFrequency > 0 && cur.dmDisplayFrequency < 120)
-                AddCheckRow("\uE916", "تردد الشاشة", "الشاشة تدعم 165Hz لكنها تعمل حالياً على " + cur.dmDisplayFrequency + "Hz", false, "غيّره من إعدادات العرض");
+            AddCheckRow("\uE950", T("المعالج", "Processor"), ShortCpu(FrdNative.GetCpuName()), true, T("متوافق", "Ready"));
+            AddCheckRow("\uE7F4", T("كرت الشاشة", "Graphics Adapter"), gpu, true, T("جاهز", "Active"));
+            AddCheckRow("\uE945", T("تثبيت الكرت المنفصل عالي الأداء", "High-Performance GPU Preference"),
+                dual ? T("تم اكتشاف كرت مدمج + منفصل", "Hybrid iGPU + dGPU detected") : T("كرت منفصل واحد", "Single discrete GPU"),
+                pinned, pinned ? T("مثبّت", "Pinned") : T("يحتاج تثبيت", "Pin Recommended"));
+            AddCheckRow("\uE9F5", T("جدولة الكرت بالعتاد (HAGS)", "Hardware-Accelerated GPU Scheduling"),
+                T("ضرورية لتوليد الإطارات DLSS", "Required for DLSS Frame Generation"),
+                hags, hags ? T("مفعّلة", "Enabled") : T("غير مفعّلة", "Disabled"));
+            AddCheckRow("\uE964", T("الذاكرة وملف Pagefile", "System RAM & Pagefile Commit"),
+                string.Format("RAM {0:F0} GB  •  Commit {1:F0} GB", ramGb, commitGb),
+                commitGb >= 30.0, commitGb >= 30.0 ? T("ممتازة", "Sufficient") : T("يُفضّل زيادتها", "Increase Pagefile"));
+            AddCheckRow("\uE7F8", T("دقة العرض و NVIDIA DLDSR", "Display Mode & NVIDIA DLDSR"),
+                string.Format("{0}×{1} @ {2}Hz", cur.dmPelsWidth, cur.dmPelsHeight, cur.dmDisplayFrequency),
+                dldsr || cur.dmPelsWidth >= 2560, dldsr ? T("1440p جاهزة", "DLDSR Ready") : T("دقة قياسية", "Standard"));
         }
 
         private void AddCheckRow(string glyph, string title, string detail, bool ok, string badge)
@@ -1706,7 +2159,7 @@ namespace FrdApp
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.Children.Add(CreateIconBadge(glyph, ok ? AccentCyan : WarnAmber));
-            StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
             left.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary });
             left.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Foreground = TextMuted, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(left, 1);
@@ -1734,7 +2187,7 @@ namespace FrdApp
                 catch { }
             }
             RefreshPcSetupPanel();
-            SetStatus("تم تثبيت المحرك على كرت RTX 5070.");
+            SetStatus(T("تم تثبيت الكرت الرئيسي وتحديث بروفايل NVIDIA.", "High-performance GPU pinned & NVIDIA profile configured."));
         }
 
         private void OnReInspectFile(object sender, RoutedEventArgs e)
@@ -1759,7 +2212,7 @@ namespace FrdApp
             if (target.Length == 0 || !Directory.Exists(target))
             {
                 System.Windows.Forms.FolderBrowserDialog fbd = new System.Windows.Forms.FolderBrowserDialog();
-                fbd.Description = "اختر مجلد اللعبة";
+                fbd.Description = T("اختر مجلد اللعبة", "Select game directory");
                 if (fbd.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                 target = fbd.SelectedPath;
             }
@@ -1768,13 +2221,17 @@ namespace FrdApp
 
         private void RunReAsync(string target, bool isFolder)
         {
-            _txtReOutput.Text = "جاري الفحص: " + target + " ...";
+            _txtReOutput.Text = T("جاري التحليل: ", "Analyzing: ") + target + " ...";
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string res;
                 try { res = isFolder ? FrdReEngine.AnalyzeFolderCensus(target, AppendLog) : FrdReEngine.AnalyzeFile(target, AppendLog); }
-                catch (Exception ex) { res = "خطأ أثناء التحليل: " + ex.Message; }
-                Dispatcher.BeginInvoke(new Action(delegate { _txtReOutput.Text = res; SetStatus("اكتمل الفحص وحُفظ التقرير في Reports."); }));
+                catch (Exception ex) { res = "Error: " + ex.Message; }
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _txtReOutput.Text = res;
+                    SetStatus(T("اكتمل الفحص وحُفظ التقرير في Reports.", "Analysis complete; report saved to Reports."));
+                }));
             });
         }
 
@@ -1782,6 +2239,7 @@ namespace FrdApp
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
+                _consoleHistory += line + "\r\n";
                 if (_txtConsole == null) return;
                 _txtConsole.AppendText(line + "\r\n");
                 _txtConsole.ScrollToEnd();
@@ -1809,7 +2267,7 @@ namespace FrdApp
                 Background = BgCard,
                 BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = new CornerRadius(15),
                 Padding = new Thickness(22, 18, 22, 18),
                 Margin = new Thickness(0, 0, 0, 14)
             };
@@ -1822,7 +2280,7 @@ namespace FrdApp
                 Background = BgRow,
                 BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = new CornerRadius(11),
                 Padding = new Thickness(12, 10, 14, 10),
                 Margin = new Thickness(0, 0, 0, 8)
             };
@@ -1831,23 +2289,32 @@ namespace FrdApp
         private static UIElement CreatePageHeader(string title, string subtitle)
         {
             StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 25, FontWeight = FontWeights.Bold, Foreground = TextPrimary });
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 24, FontWeight = FontWeights.Bold, Foreground = TextPrimary });
             if (subtitle != null)
-                sp.Children.Add(new TextBlock { Text = subtitle, FontSize = 13, Foreground = TextMuted, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+                sp.Children.Add(new TextBlock { Text = subtitle, FontSize = 13, Foreground = TextMuted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
             return sp;
         }
 
         private static UIElement CreateSectionTitle(string glyph, string text, string hint)
         {
-            Grid g = new Grid { Margin = new Thickness(0, 0, 0, 16) };
+            Grid g = new Grid { Margin = new Thickness(0, 0, 0, 15) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Tint(AccentCyan, 0.14), VerticalAlignment = VerticalAlignment.Top };
-            ic.Child = new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 15, Foreground = AccentBright, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Border ic = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(10),
+                Background = Tint(VicePink, 0.14),
+                BorderBrush = Tint(VicePink, 0.30),
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            ic.Child = new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 15, Foreground = B("#F472B6"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             g.Children.Add(ic);
-            StackPanel t = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            t.Children.Add(new TextBlock { Text = text, FontSize = 15.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary });
-            if (hint != null) t.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = TextMuted, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap });
+            StackPanel t = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            t.Children.Add(new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary });
+            if (hint != null) t.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = TextMuted, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
             Grid.SetColumn(t, 1);
             g.Children.Add(t);
             return g;
@@ -1855,14 +2322,14 @@ namespace FrdApp
 
         private static TextBlock CreateParagraph(string text)
         {
-            return new TextBlock { Text = text, FontSize = 13, Foreground = B("#C3CEDF"), TextWrapping = TextWrapping.Wrap, LineHeight = 21, Margin = new Thickness(0, 0, 0, 8) };
+            return new TextBlock { Text = text, FontSize = 13, Foreground = B("#C6D2E3"), TextWrapping = TextWrapping.Wrap, LineHeight = 21, Margin = new Thickness(0, 0, 0, 8) };
         }
 
         private static Grid CreateFieldRow(string label, string hint, FrameworkElement control)
         {
             Grid g = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270) });
             StackPanel l = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             l.Children.Add(new TextBlock { Text = label, FontSize = 13.5, Foreground = TextPrimary, TextWrapping = TextWrapping.Wrap });
             if (hint != null) l.Children.Add(new TextBlock { Text = hint, FontSize = 11.5, Foreground = TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
@@ -1886,7 +2353,7 @@ namespace FrdApp
         {
             CheckBox cb = new CheckBox();
             StackPanel c = new StackPanel();
-            c.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13.5 });
+            c.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
             if (hint != null) c.Children.Add(new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = TextDim, Margin = new Thickness(0, 2, 12, 0) });
             cb.Content = c;
             return cb;
@@ -1894,7 +2361,7 @@ namespace FrdApp
 
         private static ComboBox CreateCombo(string[] items)
         {
-            ComboBox cb = new ComboBox();
+            ComboBox cb = new ComboBox { FlowDirection = FlowDirection.LeftToRight };
             foreach (string it in items) cb.Items.Add(it);
             if (items.Length > 0) cb.SelectedIndex = 0;
             return cb;
@@ -1913,7 +2380,7 @@ namespace FrdApp
                 AcceptsReturn = true,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = B("#060A13"),
+                Background = B("#050811"),
                 Foreground = B("#D6DEEA"),
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                 FontSize = 12.5,
@@ -1939,14 +2406,14 @@ namespace FrdApp
                 return;
             }
             StackPanel c = new StackPanel { Orientation = Orientation.Horizontal };
-            c.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) });
+            c.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             c.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
             b.Content = c;
         }
 
         private static Border CreateIconBadge(string glyph, SolidColorBrush color)
         {
-            Border ic = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Tint(color, 0.14), VerticalAlignment = VerticalAlignment.Center };
+            Border ic = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Tint(color, 0.14), BorderBrush = Tint(color, 0.28), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
             ic.Child = new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 15, Foreground = color, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             return ic;
         }
@@ -1961,24 +2428,24 @@ namespace FrdApp
         private static UIElement CreateEmptyState(string glyph, string title, string hint)
         {
             StackPanel sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 26, 0, 26) };
-            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 34, Foreground = TextDim, HorizontalAlignment = HorizontalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = TextMuted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) });
+            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 32, Foreground = TextDim, HorizontalAlignment = HorizontalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = TextMuted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) });
             sp.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = TextDim, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             return sp;
         }
 
         private static Border CreateStatTile(string glyph, string label, SolidColorBrush accent, out TextBlock value, out TextBlock sub)
         {
-            Border tile = new Border { Background = BgCard, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(6) };
+            Border tile = new Border { Background = BgCard, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Padding = new Thickness(15, 13, 15, 13), Margin = new Thickness(6) };
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Border ic = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(12), Background = Tint(accent, 0.15), VerticalAlignment = VerticalAlignment.Center };
-            ic.Child = new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 18, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Border ic = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(11), Background = Tint(accent, 0.15), BorderBrush = Tint(accent, 0.30), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+            ic.Child = new TextBlock { Text = glyph, FontFamily = new FontFamily(IconFont), FontSize = 17, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             g.Children.Add(ic);
-            StackPanel t = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            StackPanel t = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             t.Children.Add(new TextBlock { Text = label, FontSize = 11.5, Foreground = TextMuted });
-            value = new TextBlock { FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
+            value = new TextBlock { FontSize = 14, FontWeight = FontWeights.Bold, Foreground = TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
             sub = new TextBlock { FontSize = 11.5, Foreground = TextDim, TextTrimming = TextTrimming.CharacterEllipsis };
             t.Children.Add(value);
             t.Children.Add(sub);
@@ -1988,7 +2455,7 @@ namespace FrdApp
             return tile;
         }
 
-        private static RadioButton CreateProfileCard(string title, string fps, string formula, string desc, string badge)
+        private RadioButton CreateProfileCard(string title, string fps, string formula, string desc, string badge)
         {
             RadioButton rb = new RadioButton { GroupName = "frd-profile", Margin = new Thickness(6) };
             rb.SetResourceReference(StyleProperty, "FrdProfileCard");
@@ -1996,20 +2463,26 @@ namespace FrdApp
             Grid top = new Grid();
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            top.Children.Add(new TextBlock { Text = title, FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, VerticalAlignment = VerticalAlignment.Center });
+            top.Children.Add(new TextBlock { Text = title, FontSize = 14.5, FontWeight = FontWeights.Bold, Foreground = TextPrimary, VerticalAlignment = VerticalAlignment.Center });
             if (badge != null)
             {
-                Border b = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Background = Tint(AccentCyan, 0.18) };
-                b.Child = new TextBlock { Text = badge, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = AccentBright };
+                Border b = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Background = Tint(VicePink, 0.20), BorderBrush = Tint(VicePink, 0.45), BorderThickness = new Thickness(1) };
+                b.Child = new TextBlock { Text = badge, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = B("#F9A8D4") };
                 Grid.SetColumn(b, 1);
                 top.Children.Add(b);
             }
             sp.Children.Add(top);
-            StackPanel fpsRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 2), FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right };
-            fpsRow.Children.Add(new TextBlock { Text = fps, FontSize = 34, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
-            fpsRow.Children.Add(new TextBlock { Text = "FPS", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = AccentBright, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 8) });
+            StackPanel fpsRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 10, 0, 2),
+                FlowDirection = FlowDirection.LeftToRight,
+                HorizontalAlignment = IsAr ? HorizontalAlignment.Right : HorizontalAlignment.Left
+            };
+            fpsRow.Children.Add(new TextBlock { Text = fps, FontSize = 33, FontWeight = FontWeights.Black, Foreground = Brushes.White });
+            fpsRow.Children.Add(new TextBlock { Text = "FPS", FontSize = 12.5, FontWeight = FontWeights.Bold, Foreground = AccentBright, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 7) });
             sp.Children.Add(fpsRow);
-            sp.Children.Add(new TextBlock { Text = formula, FontSize = 12, Foreground = AccentBright });
+            sp.Children.Add(new TextBlock { Text = formula, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = B("#F472B6") });
             sp.Children.Add(new TextBlock { Text = desc, FontSize = 12, Foreground = TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), LineHeight = 18 });
             rb.Content = sp;
             return rb;
@@ -2017,15 +2490,15 @@ namespace FrdApp
 
         private UIElement CreateActionTile(string glyph, string title, string sub, RoutedEventHandler onClick)
         {
-            Button b = new Button { Margin = new Thickness(6), Padding = new Thickness(16, 14, 16, 14), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            Button b = new Button { Margin = new Thickness(6), Padding = new Thickness(16, 13, 16, 13), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             b.SetResourceReference(StyleProperty, "FrdSecondaryButton");
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.Children.Add(CreateIconBadge(glyph, AccentCyan));
-            StackPanel t = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            g.Children.Add(CreateIconBadge(glyph, VicePink));
+            StackPanel t = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             t.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
-            t.Children.Add(new TextBlock { Text = sub, FontSize = 11.5, Foreground = TextMuted, FontWeight = FontWeights.Normal });
+            t.Children.Add(new TextBlock { Text = sub, FontSize = 11.5, Foreground = TextMuted, FontWeight = FontWeights.Normal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = IsAr ? HorizontalAlignment.Right : HorizontalAlignment.Left });
             Grid.SetColumn(t, 1);
             g.Children.Add(t);
             b.Content = g;
@@ -2037,7 +2510,7 @@ namespace FrdApp
         {
             Border chip = new Border { Background = BgRow, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 12, 6), Margin = new Thickness(0, 0, 8, 8) };
             StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal };
-            Border k = new Border { Background = B("#16233D"), BorderBrush = B("#2A3C61"), BorderThickness = new Thickness(1, 1, 1, 2), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 10, 0) };
+            Border k = new Border { Background = B("#17203B"), BorderBrush = B("#2E3F6E"), BorderThickness = new Thickness(1, 1, 1, 2), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 10, 0) };
             k.Child = new TextBlock { Text = key, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = AccentBright, FlowDirection = FlowDirection.LeftToRight };
             sp.Children.Add(k);
             sp.Children.Add(new TextBlock { Text = desc, FontSize = 12.5, Foreground = TextPrimary, VerticalAlignment = VerticalAlignment.Center });
@@ -2120,7 +2593,7 @@ namespace FrdApp
             try
             {
                 FrdPaths.EnsureDirectories();
-                File.WriteAllText(Path.Combine(FrdPaths.EngineRoot, "frd-error.log"), DateTime.Now.ToString("o") + "\r\n" + ex, new UTF8Encoding(false));
+                File.WriteAllText(System.IO.Path.Combine(FrdPaths.EngineRoot, "frd-error.log"), DateTime.Now.ToString("o") + "\r\n" + ex, new UTF8Encoding(false));
             }
             catch { }
         }
@@ -2138,19 +2611,23 @@ namespace FrdApp
                         headless = true;
                         FrdMainWindow win = new FrdMainWindow();
                         win.RefreshRuntimeStatus(false);
+                        win.SetLanguage("en");
+                        win.SetLanguage("ar");
                         win.SaveControlsToConfig();
                         bool rtOk = FrdRuntimes.AllCoreRuntimesVerified();
                         bool coreOk = File.Exists(FrdPaths.CoreExe);
-                        string line = "FRD_SELFTEST_OK | Version=" + FrdMainWindow.AppVersion + " | Core=" + coreOk + " | Runtimes=" + rtOk + " | Pages=" + win.PageCount;
-                        File.WriteAllText(Path.Combine(FrdPaths.EngineRoot, "frd-selftest.log"), line + "\r\n", new UTF8Encoding(false));
+                        string line = "FRD_SELFTEST_OK | Version=" + FrdMainWindow.AppVersion + " | Core=" + coreOk + " | Runtimes=" + rtOk + " | Pages=" + win.PageCount + " | Bilingual=True";
+                        File.WriteAllText(System.IO.Path.Combine(FrdPaths.EngineRoot, "frd-selftest.log"), line + "\r\n", new UTF8Encoding(false));
                         return (coreOk && rtOk) ? 0 : 2;
                     }
                     if (string.Equals(args[i], "--screenshot", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
                         headless = true;
                         string dir = args[i + 1];
+                        string lang = (i + 2 < args.Length) ? args[i + 2] : "ar";
                         Directory.CreateDirectory(dir);
                         FrdMainWindow win = new FrdMainWindow();
+                        win.SetLanguage(lang);
                         win.WindowStartupLocation = WindowStartupLocation.Manual;
                         win.Left = -12000;
                         win.Top = -12000;
@@ -2158,32 +2635,40 @@ namespace FrdApp
                         win.ShowInTaskbar = false;
                         win.Show();
                         win.RefreshRuntimeStatus(false);
+                        win.SetUpdatePill(false, lang == "en" ? ("Up to date v" + FrdMainWindow.AppVersion) : ("محدّث v" + FrdMainWindow.AppVersion));
                         for (int p = 0; p < win.PageCount; p++)
-                            win.RenderPage(p, Path.Combine(dir, "page" + p + ".png"));
+                            win.RenderPage(p, System.IO.Path.Combine(dir, "page" + p + ".png"));
                         win.Close();
                         return 0;
                     }
                 }
 
-                Application app = new Application();
-                app.ShutdownMode = ShutdownMode.OnMainWindowClose;
-                app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e)
+                bool createdNew;
+                using (Mutex mutex = new Mutex(true, @"Local\FRD_Engine_SingleInstance_Mutex", out createdNew))
                 {
-                    WriteCrash(e.Exception);
-                    MessageBox.Show("حدث خطأ غير متوقع:\n" + e.Exception.Message + "\n\nالتفاصيل محفوظة في Engine\\frd-error.log", "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error);
-                    e.Handled = true;
-                };
-                FrdMainWindow main = new FrdMainWindow();
-                main.Loaded += delegate { main.RefreshRuntimeStatus(true); main.CheckUpdatesSilently(); };
-                app.Run(main);
-                return 0;
+                    if (!createdNew)
+                        return 0;
+
+                    Application app = new Application();
+                    app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                    app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e)
+                    {
+                        WriteCrash(e.Exception);
+                        MessageBox.Show("Unexpected error:\n" + e.Exception.Message + "\n\nSaved to Engine\\frd-error.log", "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error);
+                        e.Handled = true;
+                    };
+                    FrdMainWindow main = new FrdMainWindow();
+                    main.Loaded += delegate { main.RefreshRuntimeStatus(true); main.CheckUpdatesSilently(); };
+                    app.Run(main);
+                    return 0;
+                }
             }
             catch (Exception ex)
             {
                 WriteCrash(ex);
                 if (!headless)
                 {
-                    try { MessageBox.Show("تعذّر تشغيل FRD:\n" + ex.Message, "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+                    try { MessageBox.Show("Failed to start FRD Engine:\n" + ex.Message, "FRD Engine", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
                 }
                 return 3;
             }
